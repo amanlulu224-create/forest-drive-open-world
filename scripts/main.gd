@@ -175,7 +175,7 @@ func _make_hud() -> void:
     _button(layer, "DAY / NIGHT", Vector2(730, 28), Vector2(150, 48), _toggle_day)
     _button(layer, "FOG", Vector2(560, 28), Vector2(150, 48), _toggle_fog)
 
-func _label(parent: Control, value: String, pos: Vector2, font_size: int) -> Label:
+func _label(parent: Node, value: String, pos: Vector2, font_size: int) -> Label:
     var label := Label.new()
     label.text = value
     label.position = pos
@@ -184,7 +184,7 @@ func _label(parent: Control, value: String, pos: Vector2, font_size: int) -> Lab
     parent.add_child(label)
     return label
 
-func _button(parent: Control, value: String, pos: Vector2, size: Vector2, down: Callable, up: Callable = Callable()) -> void:
+func _button(parent: Node, value: String, pos: Vector2, size: Vector2, down: Callable, up: Callable = Callable()) -> void:
     var button := Button.new()
     button.text = value
     button.position = pos
