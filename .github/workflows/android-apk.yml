@@ -49,6 +49,19 @@ jobs:
           test -s "$XDG_DATA_HOME/godot/export_templates/4.3.stable/android_debug.apk"
           test -s "$XDG_DATA_HOME/godot/export_templates/4.3.stable/android_release.apk"
 
+      - name: Configure Android and Java paths for Godot
+        run: |
+          set -eux
+          JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+          test -x "$JAVA_HOME/bin/java"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -d "$ANDROID_HOME/build-tools/34.0.0"
+          test -d "$ANDROID_HOME/platforms/android-34"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "Godot Java SDK: $JAVA_HOME"
+          echo "Godot Android SDK: $ANDROID_HOME"
+
       - name: Validate Godot project
         run: |
           godot --headless --editor --path . --quit
