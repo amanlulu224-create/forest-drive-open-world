@@ -29,6 +29,7 @@ var speed_label: Label
 var gear_label: Label
 var car_label: Label
 var sun: DirectionalLight3D
+var engine_player: AudioStreamPlayer3D
 
 func _ready() -> void:
     _make_world()
@@ -36,6 +37,7 @@ func _ready() -> void:
     _make_camera()
     _make_hud()
     _make_horn_audio()
+    _make_engine_audio()
     _make_garage()
     _select_car(0)
 
@@ -63,6 +65,9 @@ func _process(delta: float) -> void:
     if handbrake:
         speed = move_toward(speed, 0.0, 24.0 * delta)
     _update_streaming()
+    if engine_player:
+        engine_player.pitch_scale = 0.72 + minf(absf(speed) / 180.0, 1.0) * 0.85
+        engine_player.volume_db = -15.0 + minf(absf(speed) / 180.0, 1.0) * 7.0
     if camera_mode == 0:
         camera.global_position = car_body.global_position + car_body.global_basis * Vector3(0, 4.5, 10.0)
         camera.look_at(car_body.global_position + Vector3(0, 1.2, 0))
@@ -84,6 +89,11 @@ func _make_world() -> void:
     env.fog_enabled = true
     env.fog_light_color = Color(0.66, 0.76, 0.70)
     env.fog_density = 0.006
+    env.fog_depth_begin = 18.0
+    env.fog_depth_end = 180.0
+    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env.adjustment_enabled = true
+    env.adjustment_saturation = 1.08
     world_env.environment = env
     add_child(world_env)
     sun = DirectionalLight3D.new()
@@ -145,6 +155,9 @@ func _create_chunk(key: Vector2i) -> void:
     terrain.mesh = terrain_mesh
     var grass := StandardMaterial3D.new()
     grass.albedo_color = Color(0.12, 0.23, 0.12)
+    grass.roughness = 1.0
+    grass.uv1_triplanar = true
+    grass.uv1_world_triplanar = true
     terrain.material_override = grass
     chunk.add_child(terrain)
     var terrain_body := StaticBody3D.new()
@@ -153,6 +166,8 @@ func _create_chunk(key: Vector2i) -> void:
     terrain_body.add_child(terrain_collision)
     chunk.add_child(terrain_body)
     _make_chunk_road(chunk, key)
+    _make_grass_and_rocks(chunk, key)
+    _make_stream_detail(chunk, key)
     var rng := RandomNumberGenerator.new()
     rng.seed = abs(hash(key))
     for i in range(34):
@@ -217,6 +232,81 @@ func _make_tree(parent: Node3D, pos: Vector3, scale_factor: float, rng: RandomNu
     crown.position.y = 3.7 * scale_factor
     obstacle.add_child(crown)
     parent.add_child(obstacle)
+    for crown_i in range(3):
+        var cluster := MeshInstance3D.new()
+        var cluster_mesh := SphereMesh.new()
+        cluster_mesh.radius = rng.randf_range(0.72, 1.02) * scale_factor
+        cluster_mesh.height = rng.randf_range(1.5, 2.1) * scale_factor
+        cluster.mesh = cluster_mesh
+        cluster.position = Vector3(rng.randf_range(-0.62, 0.62) * scale_factor, rng.randf_range(3.2, 4.1) * scale_factor, rng.randf_range(-0.55, 0.55) * scale_factor)
+        cluster.material_override = leaves
+        obstacle.add_child(cluster)
+
+func _make_grass_and_rocks(chunk: Node3D, key: Vector2i) -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = abs(hash(Vector3i(key.x, key.y, 77)))
+    var grass_material := StandardMaterial3D.new()
+    grass_material.albedo_color = Color(0.16, 0.31, 0.12)
+    grass_material.roughness = 1.0
+    for i in range(95):
+        var gx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+        var gz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+        var wx := chunk.position.x + gx
+        var wz := chunk.position.z + gz
+        if absf(wx - _road_center(wz)) < 7.0:
+            continue
+        var tuft := MeshInstance3D.new()
+        var blade := BoxMesh.new()
+        blade.size = Vector3(0.07, rng.randf_range(0.22, 0.55), 0.07)
+        tuft.mesh = blade
+        tuft.position = Vector3(gx, _terrain_height(wx, wz) + blade.size.y * 0.5, gz)
+        tuft.rotation.y = rng.randf_range(0.0, TAU)
+        tuft.material_override = grass_material
+        chunk.add_child(tuft)
+    for i in range(9):
+        var rx := rng.randf_range(5.0, CHUNK_SIZE - 5.0)
+        var rz := rng.randf_range(5.0, CHUNK_SIZE - 5.0)
+        var rwx := chunk.position.x + rx
+        var rwz := chunk.position.z + rz
+        if absf(rwx - _road_center(rwz)) < 8.0:
+            continue
+        var rock_body := StaticBody3D.new()
+        rock_body.position = Vector3(rx, _terrain_height(rwx, rwz) + 0.35, rz)
+        var rock := MeshInstance3D.new()
+        var rock_mesh := SphereMesh.new()
+        rock_mesh.radius = rng.randf_range(0.35, 0.95)
+        rock_mesh.height = rock_mesh.radius * rng.randf_range(0.8, 1.4)
+        rock.mesh = rock_mesh
+        rock.scale = Vector3(rng.randf_range(0.8, 1.5), 0.7, rng.randf_range(0.8, 1.4))
+        var rock_mat := StandardMaterial3D.new()
+        rock_mat.albedo_color = Color(0.22, 0.23, 0.21)
+        rock_mat.roughness = 0.95
+        rock.material_override = rock_mat
+        rock_body.add_child(rock)
+        var rock_collision := CollisionShape3D.new()
+        var rock_shape := SphereShape3D.new()
+        rock_shape.radius = rock_mesh.radius * 0.8
+        rock_collision.shape = rock_shape
+        rock_collision.position.y = 0.2
+        rock_body.add_child(rock_collision)
+        chunk.add_child(rock_body)
+
+func _make_stream_detail(chunk: Node3D, key: Vector2i) -> void:
+    if abs(hash(Vector2i(key.x * 3 + 11, key.y * 5 - 7))) % 4 != 0:
+        return
+    var water := MeshInstance3D.new()
+    var water_mesh := PlaneMesh.new()
+    water_mesh.size = Vector2(5.5, CHUNK_SIZE)
+    water.mesh = water_mesh
+    water.position = Vector3(66.0, -0.25, CHUNK_SIZE * 0.5)
+    var water_mat := StandardMaterial3D.new()
+    water_mat.albedo_color = Color(0.10, 0.30, 0.34, 0.78)
+    water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    water_mat.metallic = 0.28
+    water_mat.roughness = 0.16
+    water_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+    water.material_override = water_mat
+    chunk.add_child(water)
 
 func _make_car() -> void:
     car_body = CharacterBody3D.new()
@@ -449,6 +539,63 @@ func _select_car(index: int) -> void:
     mat.albedo_color = CAR_COLORS[car_index]
     car_paint.material_override = mat
     _build_vehicle_identity()
+    _build_cockpit()
+
+func _build_cockpit() -> void:
+    var old_cabin := car_visual.get_node_or_null("CockpitInterior")
+    if old_cabin:
+        old_cabin.queue_free()
+    var cabin := Node3D.new()
+    cabin.name = "CockpitInterior"
+    car_visual.add_child(cabin)
+    var dark := Color(0.035, 0.04, 0.045)
+    var leather := Color(0.10, 0.075, 0.055)
+    _add_car_part(cabin, Vector3(0, 0.43, -1.22), Vector3(1.72, 0.25, 0.55), dark)
+    _add_car_part(cabin, Vector3(0, 0.27, -0.82), Vector3(0.48, 0.20, 0.72), Color(0.06, 0.065, 0.07))
+    _add_car_part(cabin, Vector3(-0.48, 0.44, -1.18), Vector3(0.34, 0.16, 0.025), Color(0.12, 0.25, 0.22))
+    for x in [-0.52, 0.52]:
+        _add_car_part(cabin, Vector3(x, 0.30, 0.28), Vector3(0.66, 0.20, 0.78), leather)
+        _add_car_part(cabin, Vector3(x, 0.72, 0.62), Vector3(0.66, 0.78, 0.20), leather)
+        _add_car_part(cabin, Vector3(x, 1.15, 0.62), Vector3(0.42, 0.30, 0.20), leather)
+    var wheel := MeshInstance3D.new()
+    var wheel_mesh := TorusMesh.new()
+    wheel_mesh.inner_radius = 0.20
+    wheel_mesh.outer_radius = 0.27
+    wheel.mesh = wheel_mesh
+    wheel.position = Vector3(-0.52, 0.57, -0.78)
+    wheel.rotation.x = PI / 2.0
+    var wheel_mat := StandardMaterial3D.new()
+    wheel_mat.albedo_color = Color(0.025, 0.025, 0.025)
+    wheel_mat.metallic = 0.25
+    wheel.material_override = wheel_mat
+    cabin.add_child(wheel)
+    _add_car_part(cabin, Vector3(-0.52, 0.57, -0.78), Vector3(0.07, 0.07, 0.07), Color(0.45, 0.38, 0.22))
+
+func _make_engine_audio() -> void:
+    var rate := 22050
+    var frames := rate * 2
+    var data := PackedByteArray()
+    data.resize(frames * 2)
+    for i in range(frames):
+        var t := float(i) / float(rate)
+        var phase := TAU * (62.0 * t + 2.5 * sin(TAU * t))
+        var sample := sin(phase) * 0.42 + sin(phase * 2.0) * 0.18 + sin(phase * 3.0) * 0.08
+        data.encode_s16(i * 2, int(clampf(sample, -1.0, 1.0) * 10500.0))
+    var stream := AudioStreamWAV.new()
+    stream.format = AudioStreamWAV.FORMAT_16_BITS
+    stream.mix_rate = rate
+    stream.stereo = false
+    stream.data = data
+    stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+    stream.loop_begin = 0
+    stream.loop_end = frames
+    engine_player = AudioStreamPlayer3D.new()
+    engine_player.stream = stream
+    engine_player.volume_db = -15.0
+    engine_player.max_distance = 55.0
+    add_child(engine_player)
+    engine_player.position = Vector3(0, 0.7, 5.0)
+    engine_player.play()
 
 func _toggle_day() -> void:
     night_mode = not night_mode
