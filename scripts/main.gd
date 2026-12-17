@@ -7,6 +7,10 @@ const TOP_SPEEDS := [245.0, 190.0, 175.0]
 var car_index := 0
 var speed := 0.0
 var steering := 0.0
+var steer_left_pressed := false
+var steer_right_pressed := false
+var garage_panel: Panel
+var horn_player: AudioStreamPlayer3D
 var throttle := false
 var braking := false
 var handbrake := false
@@ -25,6 +29,8 @@ func _ready() -> void:
     _make_car()
     _make_camera()
     _make_hud()
+    _make_horn_audio()
+    _make_garage()
     _select_car(0)
 
 func _process(delta: float) -> void:
@@ -36,7 +42,7 @@ func _process(delta: float) -> void:
     speed = clampf(speed + accel * 34.0 * delta, -18.0, TOP_SPEEDS[car_index])
     if not throttle and not braking:
         speed = move_toward(speed, 0.0, 5.5 * delta)
-    var steer_input := steering
+    var steer_input := float(steer_right_pressed) - float(steer_left_pressed) + steering
     if Input.is_action_pressed("ui_left"):
         steer_input -= 1.0
     if Input.is_action_pressed("ui_right"):
@@ -168,10 +174,11 @@ func _make_hud() -> void:
     _button(layer, "ACCEL", Vector2(1090, 565), Vector2(150, 95), func(): throttle = true, func(): throttle = false)
     _button(layer, "BRAKE", Vector2(920, 565), Vector2(145, 95), func(): braking = true, func(): braking = false)
     _button(layer, "HANDBRAKE", Vector2(760, 620), Vector2(145, 55), func(): handbrake = true, func(): handbrake = false)
-    _button(layer, "STEER LEFT", Vector2(35, 565), Vector2(150, 95), func(): steering = -1.0, func(): steering = 0.0)
-    _button(layer, "STEER RIGHT", Vector2(195, 565), Vector2(150, 95), func(): steering = 1.0, func(): steering = 0.0)
+    _button(layer, "STEER LEFT", Vector2(35, 565), Vector2(150, 95), func(): steer_left_pressed = true, func(): steer_left_pressed = false)
+    _button(layer, "STEER RIGHT", Vector2(195, 565), Vector2(150, 95), func(): steer_right_pressed = true, func(): steer_right_pressed = false)
     _button(layer, "CAMERA", Vector2(1070, 28), Vector2(150, 48), _toggle_camera)
-    _button(layer, "CHANGE CAR", Vector2(900, 28), Vector2(150, 48), _next_car)
+    _button(layer, "GARAGE", Vector2(900, 28), Vector2(120, 48), _toggle_garage)
+    _button(layer, "HORN", Vector2(770, 565), Vector2(135, 95), _play_horn)
     _button(layer, "DAY / NIGHT", Vector2(730, 28), Vector2(150, 48), _toggle_day)
     _button(layer, "FOG", Vector2(560, 28), Vector2(150, 48), _toggle_fog)
 
@@ -195,6 +202,74 @@ func _button(parent: Node, value: String, pos: Vector2, size: Vector2, down: Cal
     button.add_theme_color_override("font_color", Color.WHITE)
     button.add_theme_color_override("font_hover_color", Color(0.2, 1.0, 0.6))
     parent.add_child(button)
+
+func _make_horn_audio() -> void:
+    var sample_rate := 22050
+    var sample_count := int(sample_rate * 0.42)
+    var bytes := PackedByteArray()
+    bytes.resize(sample_count * 2)
+    for i in range(sample_count):
+        var t := float(i) / float(sample_rate)
+        var envelope := minf(t * 35.0, 1.0) * (1.0 - t / 0.42)
+        var wave := sin(TAU * 440.0 * t) * 0.65 + sin(TAU * 554.37 * t) * 0.35
+        bytes.encode_s16(i * 2, int(clampf(wave * envelope, -1.0, 1.0) * 18000.0))
+    var horn_stream := AudioStreamWAV.new()
+    horn_stream.format = AudioStreamWAV.FORMAT_16_BITS
+    horn_stream.mix_rate = sample_rate
+    horn_stream.stereo = false
+    horn_stream.data = bytes
+    horn_player = AudioStreamPlayer3D.new()
+    horn_player.stream = horn_stream
+    horn_player.volume_db = 3.0
+    add_child(horn_player)
+    horn_player.position = Vector3(0, 0.8, 5)
+
+func _play_horn() -> void:
+    if horn_player:
+        horn_player.play()
+
+func _make_garage() -> void:
+    var layer := get_node_or_null("CanvasLayer") as CanvasLayer
+    if layer == null:
+        return
+    garage_panel = Panel.new()
+    garage_panel.position = Vector2(360, 190)
+    garage_panel.size = Vector2(560, 330)
+    garage_panel.visible = false
+    layer.add_child(garage_panel)
+    var heading := Label.new()
+    heading.text = "FOREST DRIVE  |  GARAGE"
+    heading.position = Vector2(24, 18)
+    heading.add_theme_font_size_override("font_size", 25)
+    garage_panel.add_child(heading)
+    var names := ["LAMBORGHINI AVENTADOR SVJ", "ROLLS-ROYCE PHANTOM VIII", "MAHINDRA SCORPIO N"]
+    for i in range(names.size()):
+        var choice := Button.new()
+        choice.text = names[i]
+        choice.position = Vector2(28, 78 + i * 66)
+        choice.size = Vector2(500, 52)
+        choice.pressed.connect(_garage_select.bind(i))
+        garage_panel.add_child(choice)
+    var close_button := Button.new()
+    close_button.text = "CLOSE GARAGE"
+    close_button.position = Vector2(185, 278)
+    close_button.size = Vector2(190, 38)
+    close_button.pressed.connect(_toggle_garage)
+    garage_panel.add_child(close_button)
+
+func _toggle_garage() -> void:
+    if garage_panel:
+        garage_panel.visible = not garage_panel.visible
+        throttle = false
+        braking = false
+        handbrake = false
+        steer_left_pressed = false
+        steer_right_pressed = false
+
+func _garage_select(index: int) -> void:
+    _select_car(index)
+    if garage_panel:
+        garage_panel.visible = false
 
 func _toggle_camera() -> void:
     camera_mode = 1 - camera_mode
