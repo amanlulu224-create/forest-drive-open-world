@@ -19,6 +19,8 @@ var night_mode := false
 var fog_mode := true
 var car_body: CharacterBody3D
 var car_paint: MeshInstance3D
+var car_visual: Node3D
+var model_details: Node3D
 var chunk_nodes: Dictionary = {}
 const CHUNK_SIZE := 90.0
 const CHUNK_RADIUS := 1
@@ -226,9 +228,10 @@ func _make_car() -> void:
     collision.position.y = 0.05
     car_body.add_child(collision)
     add_child(car_body)
-    var visual := Node3D.new()
-    visual.name = "VehicleVisual"
-    car_body.add_child(visual)
+    car_visual = Node3D.new()
+    car_visual.name = "VehicleVisual"
+    car_body.add_child(car_visual)
+    var visual := car_visual
     car_paint = MeshInstance3D.new()
     var base := BoxMesh.new()
     base.size = Vector3(2.05, 0.62, 4.35)
@@ -268,6 +271,38 @@ func _make_car() -> void:
         _add_car_part(visual, Vector3(x, 0.18, -2.20), Vector3(0.38, 0.13, 0.05), Color(1.0, 0.92, 0.72))
         _add_car_part(visual, Vector3(x, 0.18, 2.20), Vector3(0.42, 0.14, 0.06), Color(0.75, 0.025, 0.02))
     _add_car_part(visual, Vector3(0, 0.62, -1.82), Vector3(1.75, 0.07, 0.12), Color(0.06, 0.06, 0.06))
+
+
+func _build_vehicle_identity() -> void:
+    if model_details:
+        model_details.queue_free()
+    model_details = Node3D.new()
+    model_details.name = "VehicleIdentityDetails"
+    car_visual.add_child(model_details)
+    if car_index == 0:
+        car_visual.scale = Vector3(1.0, 0.78, 0.94)
+        _add_car_part(model_details, Vector3(0, -0.12, -2.05), Vector3(1.82, 0.20, 0.48), CAR_COLORS[0])
+        _add_car_part(model_details, Vector3(0, 0.15, -1.80), Vector3(1.72, 0.12, 0.52), Color(0.12, 0.12, 0.12))
+        _add_car_part(model_details, Vector3(-0.91, 0.18, -0.45), Vector3(0.12, 0.28, 0.92), Color(0.035, 0.035, 0.035))
+        _add_car_part(model_details, Vector3(0.91, 0.18, -0.45), Vector3(0.12, 0.28, 0.92), Color(0.035, 0.035, 0.035))
+        _add_car_part(model_details, Vector3(0, 0.94, 0.45), Vector3(1.7, 0.09, 0.12), Color(0.025, 0.025, 0.025))
+    elif car_index == 1:
+        car_visual.scale = Vector3(1.02, 1.05, 1.12)
+        _add_car_part(model_details, Vector3(0, 0.08, -2.22), Vector3(1.30, 0.48, 0.12), Color(0.42, 0.44, 0.45))
+        for x in [-0.48, -0.24, 0, 0.24, 0.48]:
+            _add_car_part(model_details, Vector3(x, 0.08, -2.30), Vector3(0.035, 0.38, 0.025), Color(0.08, 0.08, 0.08))
+        _add_car_part(model_details, Vector3(0, 0.88, 0.10), Vector3(1.45, 0.12, 1.95), Color(0.025, 0.025, 0.025))
+        _add_car_part(model_details, Vector3(0, 0.62, 2.22), Vector3(1.5, 0.10, 0.12), Color(0.65, 0.55, 0.30))
+        _add_car_part(model_details, Vector3(-0.98, 0.34, 0.30), Vector3(0.06, 0.22, 1.35), Color(0.55, 0.46, 0.28))
+        _add_car_part(model_details, Vector3(0.98, 0.34, 0.30), Vector3(0.06, 0.22, 1.35), Color(0.55, 0.46, 0.28))
+    else:
+        car_visual.scale = Vector3(1.04, 1.18, 1.02)
+        _add_car_part(model_details, Vector3(0, 0.92, 0.12), Vector3(1.78, 0.70, 2.15), Color(0.035, 0.04, 0.045), true)
+        _add_car_part(model_details, Vector3(0, 0.16, -2.24), Vector3(1.92, 0.30, 0.12), Color(0.10, 0.10, 0.10))
+        _add_car_part(model_details, Vector3(0, 0.35, -2.31), Vector3(0.62, 0.46, 0.06), Color(0.045, 0.045, 0.045))
+        _add_car_part(model_details, Vector3(0, 0.95, 1.15), Vector3(1.65, 0.12, 0.12), Color(0.045, 0.045, 0.045))
+        _add_car_part(model_details, Vector3(-0.98, 0.28, 0.10), Vector3(0.10, 0.28, 1.65), Color(0.55, 0.55, 0.56))
+        _add_car_part(model_details, Vector3(0.98, 0.28, 0.10), Vector3(0.10, 0.28, 1.65), Color(0.55, 0.55, 0.56))
 
 func _add_car_part(parent: Node3D, pos: Vector3, dimensions: Vector3, color: Color, glass: bool = false) -> void:
     var part := MeshInstance3D.new()
@@ -413,6 +448,7 @@ func _select_car(index: int) -> void:
     var mat := StandardMaterial3D.new()
     mat.albedo_color = CAR_COLORS[car_index]
     car_paint.material_override = mat
+    _build_vehicle_identity()
 
 func _toggle_day() -> void:
     night_mode = not night_mode
