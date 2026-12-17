@@ -163,7 +163,11 @@ func _create_chunk(key: Vector2i) -> void:
     chunk.add_child(terrain)
     var terrain_body := StaticBody3D.new()
     var terrain_collision := CollisionShape3D.new()
-    terrain_collision.shape = terrain_mesh.create_trimesh_shape()
+    var terrain_shape := terrain_mesh.create_trimesh_shape() as ConcavePolygonShape3D
+    terrain_shape.backface_collision = true
+    terrain_collision.shape = terrain_shape
+    terrain_body.collision_layer = 1
+    terrain_body.collision_mask = 1
     terrain_body.add_child(terrain_collision)
     chunk.add_child(terrain_body)
     _make_chunk_road(chunk, key)
@@ -313,14 +317,20 @@ func _make_car() -> void:
     car_body = CharacterBody3D.new()
     var spawn_x := _road_center(5.0)
     car_body.position = Vector3(spawn_x, _terrain_height(spawn_x, 5.0) + 0.78, 5.0)
-    car_body.floor_snap_length = 0.8
-    car_body.floor_max_angle = deg_to_rad(50.0)
-    car_body.safe_margin = 0.08
+    car_body.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+    car_body.up_direction = Vector3.UP
+    car_body.floor_snap_length = 1.6
+    car_body.floor_max_angle = deg_to_rad(55.0)
+    car_body.floor_constant_speed = true
+    car_body.floor_stop_on_slope = true
+    car_body.safe_margin = 0.04
+    car_body.collision_layer = 2
+    car_body.collision_mask = 1
     var collision := CollisionShape3D.new()
     var collision_box := BoxShape3D.new()
-    collision_box.size = Vector3(2.1, 1.2, 4.5)
+    collision_box.size = Vector3(2.0, 1.15, 4.25)
     collision.shape = collision_box
-    collision.position.y = 0.05
+    collision.position.y = 0.10
     car_body.add_child(collision)
     add_child(car_body)
     car_visual = Node3D.new()
