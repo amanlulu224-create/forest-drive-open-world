@@ -16,6 +16,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install required download utilities
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl unzip
+
       - name: Install matching Godot 4.3 export templates
         run: |
           set -eux
