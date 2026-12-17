@@ -41,7 +41,7 @@ func _ready() -> void:
     _make_garage()
     _select_car(0)
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
     if garage_panel and garage_panel.visible:
         return
     var accel := 0.0
@@ -59,8 +59,9 @@ func _process(delta: float) -> void:
         steer_input += 1.0
     var steer_factor := clampf(absf(speed) / 45.0, 0.18, 1.0)
     car_body.rotate_y(-steer_input * steer_factor * delta * 1.25)
-    car_body.velocity = -car_body.global_basis.z * speed * 0.22
-    car_body.velocity.y = -2.0
+    car_body.velocity.x = (-car_body.global_basis.z * speed * 0.22).x
+    car_body.velocity.z = (-car_body.global_basis.z * speed * 0.22).z
+    car_body.velocity.y = maxf(car_body.velocity.y - 22.0 * delta, -30.0)
     car_body.move_and_slide()
     if handbrake:
         speed = move_toward(speed, 0.0, 24.0 * delta)
@@ -310,7 +311,11 @@ func _make_stream_detail(chunk: Node3D, key: Vector2i) -> void:
 
 func _make_car() -> void:
     car_body = CharacterBody3D.new()
-    car_body.position = Vector3(0, 1.2, 5)
+    var spawn_x := _road_center(5.0)
+    car_body.position = Vector3(spawn_x, _terrain_height(spawn_x, 5.0) + 0.78, 5.0)
+    car_body.floor_snap_length = 0.8
+    car_body.floor_max_angle = deg_to_rad(50.0)
+    car_body.safe_margin = 0.08
     var collision := CollisionShape3D.new()
     var collision_box := BoxShape3D.new()
     collision_box.size = Vector3(2.1, 1.2, 4.5)
