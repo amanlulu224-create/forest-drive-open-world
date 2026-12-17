@@ -66,6 +66,20 @@ jobs:
         run: |
           godot --headless --editor --path . --quit
 
+      - name: Configure Godot Android export settings
+        run: |
+          set -eux
+          SETTINGS="$XDG_CONFIG_HOME/godot/editor_settings-4.tres"
+          test -s "$SETTINGS"
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          sed -i '/^\[resource\]/a export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"\nexport/android/android_sdk_path = "/usr/lib/android-sdk"\nexport/android/debug_keystore = "/root/.android/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"' "$SETTINGS"
+          grep -E '^export/android/(java_sdk_path|android_sdk_path|debug_keystore|debug_keystore_user|debug_keystore_pass) =' "$SETTINGS"
+
       - name: Export Android APK
         run: |
           mkdir -p build
