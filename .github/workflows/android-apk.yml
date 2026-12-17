@@ -19,6 +19,13 @@ jobs:
           mkdir -p ~/.config
           mv /root/.config/godot ~/.config/godot
           mv /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmdline-tools;latest"
+      - name: Install Godot Android build template
+        run: |
+          godot --headless --path . --editor --install-android-build-template
       - name: Export Android APK
         run: |
           mkdir -p build
