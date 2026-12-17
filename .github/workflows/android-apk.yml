@@ -36,20 +36,13 @@ jobs:
           test -s "$TEMPLATE_DIR/android_debug.apk"
           test -s "$TEMPLATE_DIR/android_release.apk"
           printf '4.3.stable' > "$TEMPLATE_DIR/../version.txt"
-          ls -lh "$TEMPLATE_DIR"
 
       - name: Install Android SDK components
         run: |
           yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
           sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmdline-tools;latest"
 
-      - name: Verify standard APK export mode
-        run: |
-          grep -q '^gradle_build/use_gradle_build=false$' export_presets.cfg
-          test -s "$XDG_DATA_HOME/godot/export_templates/4.3.stable/android_debug.apk"
-          test -s "$XDG_DATA_HOME/godot/export_templates/4.3.stable/android_release.apk"
-
-      - name: Configure Android and Java paths for Godot
+      - name: Configure Godot Android export settings
         run: |
           set -eux
           JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
@@ -57,28 +50,30 @@ jobs:
           test -x "$ANDROID_HOME/platform-tools/adb"
           test -d "$ANDROID_HOME/build-tools/34.0.0"
           test -d "$ANDROID_HOME/platforms/android-34"
-          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "Godot Java SDK: $JAVA_HOME"
-          echo "Godot Android SDK: $ANDROID_HOME"
-
-      - name: Validate Godot project
-        run: |
-          godot --headless --editor --path . --quit
-
-      - name: Configure Godot Android export settings
-        run: |
-          set -eux
-          SETTINGS="$XDG_CONFIG_HOME/godot/editor_settings-4.tres"
-          test -s "$SETTINGS"
-          mkdir -p "$HOME/.android"
+          mkdir -p "$XDG_CONFIG_HOME/godot" "$HOME/.android"
           if [ ! -s "$HOME/.android/debug.keystore" ]; then
             "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$HOME/.android/debug.keystore" \
               -storepass android -alias androiddebugkey -keypass android \
               -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
           fi
-          sed -i '/^\[resource\]/a export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"\nexport/android/android_sdk_path = "/usr/lib/android-sdk"\nexport/android/debug_keystore = "/root/.android/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"' "$SETTINGS"
-          grep -E '^export/android/(java_sdk_path|android_sdk_path|debug_keystore|debug_keystore_user|debug_keystore_pass) =' "$SETTINGS"
+          cat > "$XDG_CONFIG_HOME/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          test -s "$XDG_CONFIG_HOME/godot/editor_settings-4.tres"
+          grep -E '^export/android/(java_sdk_path|android_sdk_path|debug_keystore|debug_keystore_user|debug_keystore_pass) =' "$XDG_CONFIG_HOME/godot/editor_settings-4.tres"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Validate Godot project
+        run: |
+          godot --headless --editor --path . --quit
 
       - name: Export Android APK
         run: |
