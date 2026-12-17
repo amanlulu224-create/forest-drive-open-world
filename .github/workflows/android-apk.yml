@@ -16,28 +16,36 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify Godot Android toolchain
+      - name: Install matching Godot 4.3 export templates
         run: |
-          echo "HOME=$HOME"
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          test -d "$ANDROID_HOME"
-          test -d /root/.config/godot
-          test -d /root/.local/share/godot/export_templates/4.3.stable
-          ls -la /root/.config/godot
-          ls -la /root/.local/share/godot/export_templates/4.3.stable
-          java -version
-          godot --version
+          set -eux
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
+          mkdir -p "$TEMPLATE_DIR"
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" \
+            -o /tmp/godot-export-templates.tpz
+          unzip -oq /tmp/godot-export-templates.tpz -d /tmp/godot-export-templates
+          if [ -d /tmp/godot-export-templates/templates ]; then
+            cp -a /tmp/godot-export-templates/templates/. "$TEMPLATE_DIR/"
+          else
+            cp -a /tmp/godot-export-templates/. "$TEMPLATE_DIR/"
+          fi
+          test -s "$TEMPLATE_DIR/android_source.zip"
+          test -s "$TEMPLATE_DIR/android_debug.apk"
+          test -s "$TEMPLATE_DIR/android_release.apk"
+          ls -lh "$TEMPLATE_DIR"
 
       - name: Install Android SDK components
         run: |
           yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
           sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmdline-tools;latest"
 
-      - name: Install Godot Android build template
-        timeout-minutes: 3
+      - name: Install Godot Android build template into project
+        timeout-minutes: 5
         run: |
           godot --headless --editor --path . --install-android-build-template --quit
           test -f android/build/AndroidManifest.xml
+          test -d android/build
 
       - name: Validate project before export
         run: |
