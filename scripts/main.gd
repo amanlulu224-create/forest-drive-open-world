@@ -429,6 +429,39 @@ void fragment() {
     gravel.shader = gravel_shader
     shoulder_instance.material_override = gravel
     road.add_child(shoulder_instance)
+    # Continuous pale edge lines make the asphalt lane readable at a glance.
+    var edge_vertices := PackedVector3Array()
+    var edge_indices := PackedInt32Array()
+    for i in range(segments):
+        var z0 := float(i) / float(segments) * CHUNK_SIZE
+        var z1 := float(i + 1) / float(segments) * CHUNK_SIZE
+        var wz0 := chunk.position.z + z0
+        var wz1 := chunk.position.z + z1
+        var cx0 := _road_center(wz0) - chunk.position.x
+        var cx1 := _road_center(wz1) - chunk.position.x
+        var y0 := _terrain_height(chunk.position.x + cx0, wz0) + 0.145
+        var y1 := _terrain_height(chunk.position.x + cx1, wz1) + 0.145
+        for side in [-1.0, 1.0]:
+            var base := edge_vertices.size()
+            edge_vertices.append(Vector3(cx0 + side * 4.18, y0, z0))
+            edge_vertices.append(Vector3(cx0 + side * 4.34, y0, z0))
+            edge_vertices.append(Vector3(cx1 + side * 4.34, y1, z1))
+            edge_vertices.append(Vector3(cx1 + side * 4.18, y1, z1))
+            edge_indices.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
+    var edge_arrays := []
+    edge_arrays.resize(Mesh.ARRAY_MAX)
+    edge_arrays[Mesh.ARRAY_VERTEX] = edge_vertices
+    edge_arrays[Mesh.ARRAY_INDEX] = edge_indices
+    var edge_mesh := ArrayMesh.new()
+    edge_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, edge_arrays)
+    var edge_instance := MeshInstance3D.new()
+    edge_instance.mesh = edge_mesh
+    var edge_material := StandardMaterial3D.new()
+    edge_material.albedo_color = Color(0.78, 0.80, 0.72)
+    edge_material.roughness = 0.82
+    edge_instance.material_override = edge_material
+    edge_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    chunk.add_child(edge_instance)
     var road_collision := CollisionShape3D.new()
     road_collision.shape = road_mesh.create_trimesh_shape()
     road.add_child(road_collision)
