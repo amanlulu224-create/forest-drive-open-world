@@ -155,27 +155,61 @@ func _make_world() -> void:
     _make_mountain_backdrop()
 
 func _make_mountain_backdrop() -> void:
-    # Distant ridgelines add depth beyond the streamed playable forest.
-    var rng := RandomNumberGenerator.new()
-    rng.seed = 734921
-    for i in range(18):
-        var angle := TAU * float(i) / 18.0 + rng.randf_range(-0.12, 0.12)
-        var distance := rng.randf_range(430.0, 690.0)
-        var peak := MeshInstance3D.new()
-        var mountain := CylinderMesh.new()
-        mountain.top_radius = rng.randf_range(2.0, 10.0)
-        mountain.bottom_radius = rng.randf_range(70.0, 125.0)
-        mountain.height = rng.randf_range(95.0, 185.0)
-        mountain.radial_segments = 7
-        peak.mesh = mountain
-        peak.position = Vector3(cos(angle) * distance, mountain.height * 0.34 - 8.0, sin(angle) * distance)
-        peak.rotation.y = rng.randf_range(0.0, TAU)
-        var rock := StandardMaterial3D.new()
-        rock.albedo_color = [Color(0.16,0.21,0.19), Color(0.20,0.25,0.22), Color(0.25,0.28,0.25)][i % 3]
-        rock.roughness = 1.0
-        peak.material_override = rock
-        peak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        add_child(peak)
+    # Layered, irregular ridge meshes replace the old isolated cone-shaped peaks.
+    var ridge_specs := [
+        [455.0, 520.0, 565.0, 72.0, Color(0.15, 0.22, 0.18)],
+        [535.0, 605.0, 655.0, 98.0, Color(0.19, 0.25, 0.21)],
+        [620.0, 690.0, 745.0, 125.0, Color(0.23, 0.28, 0.24)]
+    ]
+    var segments := 96
+    for layer_index in range(ridge_specs.size()):
+        var spec: Array = ridge_specs[layer_index]
+        var inner_radius: float = spec[0]
+        var crest_radius: float = spec[1]
+        var outer_radius: float = spec[2]
+        var peak_height: float = spec[3]
+        var vertices := PackedVector3Array()
+        var indices := PackedInt32Array()
+        var colors := PackedColorArray()
+        for i in range(segments + 1):
+            var angle := TAU * float(i) / float(segments)
+            var wave := sin(angle * (5.0 + layer_index) + 0.7 * layer_index) * 0.18
+            wave += sin(angle * 13.0 + layer_index * 2.1) * 0.09
+            wave += sin(angle * 27.0 + 0.8) * 0.035
+            var peak := peak_height * (0.78 + wave)
+            var inner := Vector3(cos(angle) * inner_radius, -5.0, sin(angle) * inner_radius)
+            var crest := Vector3(cos(angle) * crest_radius, peak, sin(angle) * crest_radius)
+            var outer := Vector3(cos(angle) * outer_radius, -8.0, sin(angle) * outer_radius)
+            vertices.append(inner)
+            vertices.append(crest)
+            vertices.append(outer)
+            var shade := 0.90 + 0.10 * sin(angle * 9.0 + layer_index)
+            colors.append(Color(shade, shade, shade, 1.0))
+            colors.append(Color(shade * 0.96, shade * 0.99, shade * 0.94, 1.0))
+            colors.append(Color(shade * 0.84, shade * 0.88, shade * 0.82, 1.0))
+            if i < segments:
+                var a := i * 3
+                var b := a + 3
+                indices.append_array(PackedInt32Array([a, a + 1, b + 1, a, b + 1, b]))
+                indices.append_array(PackedInt32Array([a + 1, a + 2, b + 2, a + 1, b + 2, b + 1]))
+        var arrays := []
+        arrays.resize(Mesh.ARRAY_MAX)
+        arrays[Mesh.ARRAY_VERTEX] = vertices
+        arrays[Mesh.ARRAY_INDEX] = indices
+        arrays[Mesh.ARRAY_COLOR] = colors
+        var ridge_mesh := ArrayMesh.new()
+        ridge_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        var ridge := MeshInstance3D.new()
+        ridge.name = "MountainRidge_%d" % layer_index
+        ridge.mesh = ridge_mesh
+        var material := StandardMaterial3D.new()
+        material.albedo_color = spec[4]
+        material.vertex_color_use_as_albedo = true
+        material.roughness = 1.0
+        material.cull_mode = BaseMaterial3D.CULL_DISABLED
+        ridge.material_override = material
+        ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(ridge)
 
 func _terrain_height(x: float, z: float) -> float:
     # Layered rolling hills with smaller ridges; keep the road corridor gently graded.
