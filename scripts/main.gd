@@ -352,81 +352,33 @@ func _make_car() -> void:
     car_visual = Node3D.new()
     car_visual.name = "VehicleVisual"
     car_body.add_child(car_visual)
-    var fallback := Node3D.new()
-    fallback.name = "GenericFallback"
-    car_visual.add_child(fallback)
-    car_paint = MeshInstance3D.new()
-    var base := BoxMesh.new()
-    base.size = Vector3(2.05, 0.62, 4.35)
-    car_paint.mesh = base
-    car_paint.position.y = 0.05
-    fallback.add_child(car_paint)
-    _add_car_part(fallback, Vector3(0, 0.57, 0.18), Vector3(1.55, 0.72, 2.05), Color(0.07, 0.09, 0.10), true)
-    _add_car_part(fallback, Vector3(0, 0.20, -2.16), Vector3(1.85, 0.16, 0.22), Color(0.08, 0.08, 0.08))
-    _add_car_part(fallback, Vector3(0, 0.18, 2.16), Vector3(1.85, 0.16, 0.22), Color(0.08, 0.08, 0.08))
-    for x in [-0.82, 0.82]:
-        for z in [-1.42, 1.42]:
-            var wheel := MeshInstance3D.new()
-            var wheel_mesh := CylinderMesh.new()
-            wheel_mesh.top_radius = 0.39
-            wheel_mesh.bottom_radius = 0.39
-            wheel_mesh.height = 0.26
-            wheel.mesh = wheel_mesh
-            wheel.rotation.z = PI / 2
-            wheel.position = Vector3(x, -0.28, z)
-            var rubber := StandardMaterial3D.new()
-            rubber.albedo_color = Color(0.018, 0.018, 0.018)
-            wheel.material_override = rubber
-            fallback.add_child(wheel)
-    var imported := MeshInstance3D.new()
-    imported.name = "AventadorSVJModel"
-    imported.mesh = load("res://assets/vehicles/aventador_svj.obj") as Mesh
-    if imported.mesh == null:
-        push_error("Aventador SVJ mesh failed to load")
-    else:
-        imported.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-    car_visual.add_child(imported)
+    var model_specs := [
+        ["AventadorSVJModel", "res://assets/vehicles/aventador_svj.obj"],
+        ["RollsRoycePhantomModel", "res://assets/vehicles/rolls_royce_phantom.obj"],
+        ["ScorpioNModel", "res://assets/vehicles/scorpio_n.obj"]
+    ]
+    for spec in model_specs:
+        var model := MeshInstance3D.new()
+        model.name = spec[0]
+        model.mesh = load(spec[1]) as Mesh
+        model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+        if model.mesh == null:
+            push_error("Vehicle mesh failed to load: " + spec[1])
+        car_visual.add_child(model)
 
 
 func _build_vehicle_identity() -> void:
-    if model_details:
-        model_details.queue_free()
-    model_details = Node3D.new()
-    model_details.name = "VehicleIdentityDetails"
-    car_visual.add_child(model_details)
-    var fallback := car_visual.get_node_or_null("GenericFallback")
-    var imported := car_visual.get_node_or_null("AventadorSVJModel")
-    if fallback:
-        fallback.visible = car_index != 0
-    if imported:
-        imported.visible = car_index == 0
+    var model_names := ["AventadorSVJModel", "RollsRoycePhantomModel", "ScorpioNModel"]
+    for i in range(model_names.size()):
+        var model := car_visual.get_node_or_null(model_names[i])
+        if model:
+            model.visible = i == car_index
     if car_index == 0:
         car_visual.scale = Vector3.ONE
-        return
-    if car_index == 0:
-        car_visual.scale = Vector3(1.0, 0.78, 0.94)
-        _add_car_part(model_details, Vector3(0, -0.12, -2.05), Vector3(1.82, 0.20, 0.48), CAR_COLORS[0])
-        _add_car_part(model_details, Vector3(0, 0.15, -1.80), Vector3(1.72, 0.12, 0.52), Color(0.12, 0.12, 0.12))
-        _add_car_part(model_details, Vector3(-0.91, 0.18, -0.45), Vector3(0.12, 0.28, 0.92), Color(0.035, 0.035, 0.035))
-        _add_car_part(model_details, Vector3(0.91, 0.18, -0.45), Vector3(0.12, 0.28, 0.92), Color(0.035, 0.035, 0.035))
-        _add_car_part(model_details, Vector3(0, 0.94, 0.45), Vector3(1.7, 0.09, 0.12), Color(0.025, 0.025, 0.025))
     elif car_index == 1:
-        car_visual.scale = Vector3(1.02, 1.05, 1.12)
-        _add_car_part(model_details, Vector3(0, 0.08, -2.22), Vector3(1.30, 0.48, 0.12), Color(0.42, 0.44, 0.45))
-        for x in [-0.48, -0.24, 0, 0.24, 0.48]:
-            _add_car_part(model_details, Vector3(x, 0.08, -2.30), Vector3(0.035, 0.38, 0.025), Color(0.08, 0.08, 0.08))
-        _add_car_part(model_details, Vector3(0, 0.88, 0.10), Vector3(1.45, 0.12, 1.95), Color(0.025, 0.025, 0.025))
-        _add_car_part(model_details, Vector3(0, 0.62, 2.22), Vector3(1.5, 0.10, 0.12), Color(0.65, 0.55, 0.30))
-        _add_car_part(model_details, Vector3(-0.98, 0.34, 0.30), Vector3(0.06, 0.22, 1.35), Color(0.55, 0.46, 0.28))
-        _add_car_part(model_details, Vector3(0.98, 0.34, 0.30), Vector3(0.06, 0.22, 1.35), Color(0.55, 0.46, 0.28))
+        car_visual.scale = Vector3(1.0, 1.0, 1.08)
     else:
-        car_visual.scale = Vector3(1.04, 1.18, 1.02)
-        _add_car_part(model_details, Vector3(0, 0.92, 0.12), Vector3(1.78, 0.70, 2.15), Color(0.035, 0.04, 0.045), true)
-        _add_car_part(model_details, Vector3(0, 0.16, -2.24), Vector3(1.92, 0.30, 0.12), Color(0.10, 0.10, 0.10))
-        _add_car_part(model_details, Vector3(0, 0.35, -2.31), Vector3(0.62, 0.46, 0.06), Color(0.045, 0.045, 0.045))
-        _add_car_part(model_details, Vector3(0, 0.95, 1.15), Vector3(1.65, 0.12, 0.12), Color(0.045, 0.045, 0.045))
-        _add_car_part(model_details, Vector3(-0.98, 0.28, 0.10), Vector3(0.10, 0.28, 1.65), Color(0.55, 0.55, 0.56))
-        _add_car_part(model_details, Vector3(0.98, 0.28, 0.10), Vector3(0.10, 0.28, 1.65), Color(0.55, 0.55, 0.56))
+        car_visual.scale = Vector3(1.0, 1.08, 1.0)
 
 func _add_car_part(parent: Node3D, pos: Vector3, dimensions: Vector3, color: Color, glass: bool = false) -> void:
     var part := MeshInstance3D.new()
