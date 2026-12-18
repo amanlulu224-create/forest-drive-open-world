@@ -120,7 +120,14 @@ func _make_world() -> void:
     _update_streaming(true)
 
 func _terrain_height(x: float, z: float) -> float:
-    return sin(x * 0.035) * 1.15 + cos(z * 0.027) * 1.35 + sin((x + z) * 0.018) * 0.8
+    # Layered rolling hills with smaller ridges; keep the road corridor gently graded.
+    var broad := sin(x * 0.012 + sin(z * 0.009) * 1.8) * 4.2
+    broad += cos(z * 0.016 - x * 0.006) * 3.1
+    var hills := sin((x + z) * 0.031) * 1.05 + cos((x - z) * 0.026) * 0.85
+    var detail := sin(x * 0.095 + z * 0.041) * 0.22 + cos(z * 0.11 - x * 0.035) * 0.18
+    var road_distance := absf(x - _road_center(z))
+    var road_blend := 1.0 - smoothstep(5.5, 18.0, road_distance)
+    return (broad + hills + detail) * (1.0 - road_blend * 0.72)
 
 func _road_center(z: float) -> float:
     return sin(-z * 0.014) * 20.0
@@ -148,7 +155,7 @@ func _create_chunk(key: Vector2i) -> void:
     chunk_nodes[key] = chunk
     var vertices := PackedVector3Array()
     var indices := PackedInt32Array()
-    var divisions := 9
+    var divisions := 24
     var step := CHUNK_SIZE / float(divisions)
     for z in range(divisions + 1):
         for x in range(divisions + 1):
@@ -171,10 +178,11 @@ func _create_chunk(key: Vector2i) -> void:
     var terrain := MeshInstance3D.new()
     terrain.mesh = terrain_mesh
     var grass := StandardMaterial3D.new()
-    grass.albedo_color = Color(0.12, 0.23, 0.12)
+    grass.albedo_color = Color(0.20, 0.34, 0.16)
     grass.roughness = 1.0
     grass.uv1_triplanar = true
     grass.uv1_world_triplanar = true
+    grass.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
     terrain.material_override = grass
     chunk.add_child(terrain)
     var terrain_body := StaticBody3D.new()
@@ -201,25 +209,83 @@ func _create_chunk(key: Vector2i) -> void:
         _make_tree(chunk, Vector3(tx, _terrain_height(wx, wz), tz), rng.randf_range(0.8, 1.5), rng)
 
 func _make_chunk_road(chunk: Node3D, key: Vector2i) -> void:
-    var z_world := key.y * CHUNK_SIZE + CHUNK_SIZE * 0.5
-    var x_world := _road_center(z_world)
+    # A continuous curved road mesh follows the same height field as the terrain.
     var road := StaticBody3D.new()
-    road.position = Vector3(x_world - chunk.position.x, _terrain_height(x_world, z_world) + 0.12, z_world - chunk.position.z)
-    road.rotation.y = 0.014 * cos(-z_world * 0.014)
-    var road_mesh := MeshInstance3D.new()
-    var slab := BoxMesh.new()
-    slab.size = Vector3(9.0, 0.24, CHUNK_SIZE + 3.0)
-    road_mesh.mesh = slab
-    var road_mat := StandardMaterial3D.new()
-    road_mat.albedo_color = Color(0.22, 0.20, 0.16)
-    road_mesh.material_override = road_mat
-    road.add_child(road_mesh)
-    var collider := CollisionShape3D.new()
-    var shape := BoxShape3D.new()
-    shape.size = slab.size
-    collider.shape = shape
-    road.add_child(collider)
+    road.name = "WindingRoad"
+    var road_mesh := ArrayMesh.new()
+    var segments := 36
+    var road_vertices := PackedVector3Array()
+    var road_indices := PackedInt32Array()
+    var road_uvs := PackedVector2Array()
+    var shoulder_vertices := PackedVector3Array()
+    var shoulder_indices := PackedInt32Array()
+    var shoulder_uvs := PackedVector2Array()
+    for i in range(segments + 1):
+        var z_local := float(i) / float(segments) * CHUNK_SIZE
+        var z_world := chunk.position.z + z_local
+        var center_x := _road_center(z_world) - chunk.position.x
+        var surface_y := _terrain_height(chunk.position.x + center_x, z_world) + 0.10
+        for side in range(2):
+            var sign := -1.0 if side == 0 else 1.0
+            road_vertices.append(Vector3(center_x + sign * 4.6, surface_y, z_local))
+            road_uvs.append(Vector2(float(side), float(i) / 5.0))
+            shoulder_vertices.append(Vector3(center_x + sign * 6.1, surface_y - 0.025, z_local))
+            shoulder_uvs.append(Vector2(float(side), float(i) / 4.0))
+        if i < segments:
+            var a := i * 2
+            road_indices.append_array(PackedInt32Array([a, a + 2, a + 1, a + 1, a + 2, a + 3]))
+            shoulder_indices.append_array(PackedInt32Array([a, a + 2, a + 1, a + 1, a + 2, a + 3]))
+    var road_arrays := []
+    road_arrays.resize(Mesh.ARRAY_MAX)
+    road_arrays[Mesh.ARRAY_VERTEX] = road_vertices
+    road_arrays[Mesh.ARRAY_INDEX] = road_indices
+    road_arrays[Mesh.ARRAY_TEX_UV] = road_uvs
+    road_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, road_arrays)
+    var asphalt := StandardMaterial3D.new()
+    asphalt.albedo_color = Color(0.105, 0.115, 0.12)
+    asphalt.roughness = 0.94
+    asphalt.metallic = 0.0
+    asphalt.uv1_triplanar = true
+    asphalt.uv1_world_triplanar = true
+    road_mesh.surface_set_material(0, asphalt)
+    var road_instance := MeshInstance3D.new()
+    road_instance.mesh = road_mesh
+    road_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    road.add_child(road_instance)
+    var shoulder_arrays := []
+    shoulder_arrays.resize(Mesh.ARRAY_MAX)
+    shoulder_arrays[Mesh.ARRAY_VERTEX] = shoulder_vertices
+    shoulder_arrays[Mesh.ARRAY_INDEX] = shoulder_indices
+    shoulder_arrays[Mesh.ARRAY_TEX_UV] = shoulder_uvs
+    var shoulder_mesh := ArrayMesh.new()
+    shoulder_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shoulder_arrays)
+    var shoulder_instance := MeshInstance3D.new()
+    shoulder_instance.mesh = shoulder_mesh
+    var gravel := StandardMaterial3D.new()
+    gravel.albedo_color = Color(0.24, 0.22, 0.17)
+    gravel.roughness = 1.0
+    shoulder_instance.material_override = gravel
+    road.add_child(shoulder_instance)
+    var road_collision := CollisionShape3D.new()
+    road_collision.shape = road_mesh.create_trimesh_shape()
+    road.add_child(road_collision)
+    road.position = Vector3.ZERO
     chunk.add_child(road)
+    # Broken centre-line reflectors, spaced along the winding road.
+    for marker_i in range(2, segments, 4):
+        var z_local := float(marker_i) / float(segments) * CHUNK_SIZE
+        var z_world := chunk.position.z + z_local
+        var center_x := _road_center(z_world) - chunk.position.x
+        var marker := MeshInstance3D.new()
+        var marker_mesh := BoxMesh.new()
+        marker_mesh.size = Vector3(0.13, 0.035, 1.7)
+        marker.mesh = marker_mesh
+        marker.position = Vector3(center_x, _terrain_height(chunk.position.x + center_x, z_world) + 0.145, z_local)
+        var paint := StandardMaterial3D.new()
+        paint.albedo_color = Color(0.82, 0.78, 0.56)
+        paint.roughness = 0.8
+        marker.material_override = paint
+        chunk.add_child(marker)
 
 func _make_tree(parent: Node3D, pos: Vector3, scale_factor: float, rng: RandomNumberGenerator) -> void:
     var obstacle := StaticBody3D.new()
