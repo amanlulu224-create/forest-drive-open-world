@@ -368,7 +368,8 @@ func _make_tree(parent: Node3D, pos: Vector3, scale_factor: float, rng: RandomNu
     trunk_collider.shape = trunk_shape
     trunk_collider.position.y = 1.9 * scale_factor
     obstacle.add_child(trunk_collider)
-    var pine := rng.randf() < 0.68
+    var pine := rng.randf() < 0.48
+    var autumn := (not pine) and rng.randf() < 0.48
     if pine:
         # Three overlapping conifer tiers create a recognizable forest pine silhouette.
         for tier in range(3):
@@ -394,7 +395,10 @@ func _make_tree(parent: Node3D, pos: Vector3, scale_factor: float, rng: RandomNu
             crown_mesh.height = rng.randf_range(1.55, 2.25) * scale_factor
             crown.mesh = crown_mesh
             var leaves := StandardMaterial3D.new()
-            leaves.albedo_color = [Color(0.07, 0.22, 0.095), Color(0.10, 0.28, 0.12), Color(0.14, 0.31, 0.14)][rng.randi_range(0, 2)]
+            if autumn:
+                leaves.albedo_color = [Color(0.72, 0.39, 0.075), Color(0.88, 0.62, 0.12), Color(0.58, 0.20, 0.055), Color(0.78, 0.70, 0.24)][rng.randi_range(0, 3)]
+            else:
+                leaves.albedo_color = [Color(0.07, 0.22, 0.095), Color(0.10, 0.28, 0.12), Color(0.14, 0.31, 0.14)][rng.randi_range(0, 2)]
             leaves.roughness = 1.0
             crown.material_override = leaves
             crown.position = Vector3(rng.randf_range(-0.85, 0.85) * scale_factor, rng.randf_range(3.4, 4.5) * scale_factor, rng.randf_range(-0.75, 0.75) * scale_factor)
@@ -422,6 +426,46 @@ func _make_grass_and_rocks(chunk: Node3D, key: Vector2i) -> void:
         tuft.rotation.y = rng.randf_range(0.0, TAU)
         tuft.material_override = grass_material
         chunk.add_child(tuft)
+    # Fallen autumn leaves scattered on verges and forest floor.
+    var leaf_colors := [Color(0.78, 0.39, 0.055), Color(0.91, 0.62, 0.12), Color(0.55, 0.19, 0.035), Color(0.68, 0.48, 0.12)]
+    for i in range(115):
+        var lx := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
+        var lz := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
+        var lwx := chunk.position.x + lx
+        var lwz := chunk.position.z + lz
+        if absf(lwx - _road_center(lwz)) < 5.2:
+            continue
+        var leaf := MeshInstance3D.new()
+        var leaf_mesh := PlaneMesh.new()
+        leaf_mesh.size = Vector2(rng.randf_range(0.12, 0.28), rng.randf_range(0.18, 0.38))
+        leaf.mesh = leaf_mesh
+        leaf.position = Vector3(lx, _terrain_height(lwx, lwz) + 0.035, lz)
+        leaf.rotation = Vector3(-PI * 0.5, rng.randf_range(0.0, TAU), rng.randf_range(-0.18, 0.18))
+        var leaf_mat := StandardMaterial3D.new()
+        leaf_mat.albedo_color = leaf_colors[rng.randi_range(0, leaf_colors.size() - 1)]
+        leaf_mat.roughness = 1.0
+        leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+        leaf.material_override = leaf_mat
+        chunk.add_child(leaf)
+    # Small flowering plants break up the grass verge.
+    for i in range(18):
+        var fx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
+        var fz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
+        var fwx := chunk.position.x + fx
+        var fwz := chunk.position.z + fz
+        if absf(fwx - _road_center(fwz)) < 8.0:
+            continue
+        var flower := MeshInstance3D.new()
+        var flower_mesh := SphereMesh.new()
+        flower_mesh.radius = 0.12
+        flower_mesh.height = 0.16
+        flower.mesh = flower_mesh
+        flower.position = Vector3(fx, _terrain_height(fwx, fwz) + 0.32, fz)
+        var flower_mat := StandardMaterial3D.new()
+        flower_mat.albedo_color = [Color(0.85,0.58,0.68), Color(0.92,0.82,0.52), Color(0.72,0.78,0.88)][rng.randi_range(0,2)]
+        flower_mat.roughness = 0.85
+        flower.material_override = flower_mat
+        chunk.add_child(flower)
     for i in range(9):
         var rx := rng.randf_range(5.0, CHUNK_SIZE - 5.0)
         var rz := rng.randf_range(5.0, CHUNK_SIZE - 5.0)
