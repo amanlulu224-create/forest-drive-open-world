@@ -384,11 +384,7 @@ func _make_car() -> void:
     if imported.mesh == null:
         push_error("Aventador SVJ mesh failed to load")
     else:
-        var yellow := StandardMaterial3D.new()
-        yellow.albedo_color = Color(1.0, 0.66, 0.015)
-        yellow.metallic = 0.48
-        yellow.roughness = 0.24
-        imported.material_override = yellow
+        imported.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     car_visual.add_child(imported)
 
 
