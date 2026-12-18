@@ -647,9 +647,7 @@ func _next_car() -> void:
 
 func _select_car(index: int) -> void:
     car_index = index
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = CAR_COLORS[car_index]
-    car_paint.material_override = mat
+    car_index = clampi(index, 0, CAR_NAMES.size() - 1)
     _build_vehicle_identity()
     _build_cockpit()
 

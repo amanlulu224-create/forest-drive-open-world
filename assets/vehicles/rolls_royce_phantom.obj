@@ -1,5 +1,5 @@
 # Custom vehicle mesh for Forest Drive
-mtllib phantom.mtl
+mtllib rolls_royce_phantom.mtl
 v -0.83000 0.38000 -2.65000
 v 0.83000 0.38000 -2.65000
 v 0.81340 0.30800 -2.65000

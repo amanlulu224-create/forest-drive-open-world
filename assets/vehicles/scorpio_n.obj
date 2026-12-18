@@ -1,5 +1,5 @@
 # Custom vehicle mesh for Forest Drive
-mtllib scorpio.mtl
+mtllib scorpio_n.mtl
 v -0.82000 0.38000 -2.45000
 v 0.82000 0.38000 -2.45000
 v 0.80360 0.38500 -2.45000
