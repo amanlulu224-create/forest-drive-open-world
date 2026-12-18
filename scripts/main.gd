@@ -54,6 +54,8 @@ func _ready() -> void:
     _select_car(0)
     _make_main_menu()
     hud_layer.visible = false
+    if "--ci-smoke-test" in OS.get_cmdline_user_args():
+        _start_game()
 
 func _physics_process(delta: float) -> void:
     if not game_started:

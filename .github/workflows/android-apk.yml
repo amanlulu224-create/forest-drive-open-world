@@ -75,6 +75,38 @@ jobs:
         run: |
           godot --headless --editor --path . --quit
 
+
+      - name: Run game scene in virtual display and capture screenshot
+        run: |
+          set -eux
+          apt-get update
+          apt-get install -y --no-install-recommends xvfb xauth ffmpeg libgl1-mesa-dri
+          mkdir -p build
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1280x720x24" bash -lc '
+            godot --path . -- --ci-smoke-test > /tmp/forest-drive-smoke.log 2>&1 &
+            GAME_PID=$!
+            sleep 12
+            ffmpeg -y -f x11grab -video_size 1280x720 -i "$DISPLAY" -frames:v 1 build/visual-smoke.png
+            kill "$GAME_PID" || true
+            wait "$GAME_PID" || true
+          '
+          test -s build/visual-smoke.png
+          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/forest-drive-smoke.log; then
+            cat /tmp/forest-drive-smoke.log
+            exit 1
+          fi
+          cat /tmp/forest-drive-smoke.log
+
+      - name: Upload visual smoke-test screenshot and log
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forest-Drive-Visual-Smoke-Test
+          path: |
+            build/visual-smoke.png
+            /tmp/forest-drive-smoke.log
+          if-no-files-found: error
+
       - name: Export Android APK
         run: |
           mkdir -p build
