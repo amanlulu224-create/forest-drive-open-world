@@ -139,9 +139,9 @@ func _make_world() -> void:
     env.ambient_light_energy = 0.65
     env.fog_enabled = true
     env.fog_light_color = Color(0.66, 0.76, 0.70)
-    env.fog_density = 0.006
+    env.fog_density = 0.0028
     env.fog_depth_begin = 18.0
-    env.fog_depth_end = 180.0
+    env.fog_depth_end = 520.0
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     env.adjustment_enabled = true
     env.adjustment_saturation = 1.08
@@ -157,9 +157,9 @@ func _make_world() -> void:
 func _make_mountain_backdrop() -> void:
     # Layered, irregular ridge meshes replace the old isolated cone-shaped peaks.
     var ridge_specs := [
-        [455.0, 520.0, 565.0, 72.0, Color(0.15, 0.22, 0.18)],
-        [535.0, 605.0, 655.0, 98.0, Color(0.19, 0.25, 0.21)],
-        [620.0, 690.0, 745.0, 125.0, Color(0.23, 0.28, 0.24)]
+        [175.0, 225.0, 280.0, 68.0, Color(0.12, 0.20, 0.15)],
+        [245.0, 300.0, 360.0, 94.0, Color(0.16, 0.24, 0.18)],
+        [325.0, 390.0, 455.0, 120.0, Color(0.20, 0.27, 0.21)]
     ]
     var segments := 96
     for layer_index in range(ridge_specs.size()):
@@ -291,18 +291,18 @@ void fragment() {
     float medium = noise2(p * 1.8);
     float fine = noise2(p * 13.0);
     float grass_var = noise2(p * 0.48 + vec2(17.0, 8.0));
-    vec3 deep_grass = vec3(0.035, 0.105, 0.038);
-    vec3 fresh_grass = vec3(0.105, 0.235, 0.065);
-    vec3 sunlit_grass = vec3(0.19, 0.31, 0.095);
+    vec3 deep_grass = vec3(0.045, 0.16, 0.055);
+    vec3 fresh_grass = vec3(0.12, 0.31, 0.075);
+    vec3 sunlit_grass = vec3(0.24, 0.40, 0.12);
     vec3 grass = mix(deep_grass, fresh_grass, grass_var);
     grass = mix(grass, sunlit_grass, smoothstep(0.60, 0.88, medium) * 0.42);
     vec3 dark_soil = vec3(0.105, 0.085, 0.055);
     vec3 rich_soil = vec3(0.19, 0.145, 0.085);
     vec3 soil = mix(dark_soil, rich_soil, medium);
-    float exposed_soil = smoothstep(0.68, 0.88, broad + medium * 0.16) * 0.28;
-    float patch = smoothstep(0.72, 0.94, noise2(p * 0.20 + vec2(31.0, 4.0))) * 0.20;
-    vec3 ground = mix(grass, soil, clamp(exposed_soil + patch, 0.0, 0.38));
-    ground *= 0.88 + fine * 0.18;
+    float exposed_soil = smoothstep(0.74, 0.94, broad + medium * 0.12) * 0.10;
+    float patch = smoothstep(0.82, 0.97, noise2(p * 0.20 + vec2(31.0, 4.0))) * 0.07;
+    vec3 ground = mix(grass, soil, clamp(exposed_soil + patch, 0.0, 0.14));
+    ground *= 0.94 + fine * 0.10;
     ALBEDO = ground;
     ROUGHNESS = 0.96;
 }
@@ -353,9 +353,9 @@ func _make_chunk_road(chunk: Node3D, key: Vector2i) -> void:
         var surface_y := _terrain_height(chunk.position.x + center_x, z_world) + 0.10
         for side in range(2):
             var sign := -1.0 if side == 0 else 1.0
-            road_vertices.append(Vector3(center_x + sign * 4.6, surface_y, z_local))
+            road_vertices.append(Vector3(center_x + sign * 3.5, surface_y, z_local))
             road_uvs.append(Vector2(float(side), float(i) / 5.0))
-            shoulder_vertices.append(Vector3(center_x + sign * 6.1, surface_y - 0.025, z_local))
+            shoulder_vertices.append(Vector3(center_x + sign * 4.7, surface_y - 0.025, z_local))
             shoulder_uvs.append(Vector2(float(side), float(i) / 4.0))
         if i < segments:
             var a := i * 2
@@ -388,7 +388,7 @@ void fragment() {
     float grain = noise2(p * 5.0) * 0.10 + noise2(p * 22.0) * 0.045;
     float aggregate = noise2(p * 0.55) * 0.07;
     float wear = smoothstep(0.62, 0.92, noise2(p * 0.18 + vec2(12.0, 5.0))) * 0.035;
-    ALBEDO = vec3(0.038, 0.045, 0.050) + grain + aggregate - wear;
+    ALBEDO = vec3(0.075, 0.083, 0.080) + grain * 0.42 + aggregate * 0.35 - wear * 0.4;
     ROUGHNESS = 0.91;
 }
 """
@@ -443,10 +443,10 @@ void fragment() {
         var y1 := _terrain_height(chunk.position.x + cx1, wz1) + 0.145
         for side in [-1.0, 1.0]:
             var base := edge_vertices.size()
-            edge_vertices.append(Vector3(cx0 + side * 4.18, y0, z0))
-            edge_vertices.append(Vector3(cx0 + side * 4.34, y0, z0))
-            edge_vertices.append(Vector3(cx1 + side * 4.34, y1, z1))
-            edge_vertices.append(Vector3(cx1 + side * 4.18, y1, z1))
+            edge_vertices.append(Vector3(cx0 + side * 3.18, y0, z0))
+            edge_vertices.append(Vector3(cx0 + side * 3.34, y0, z0))
+            edge_vertices.append(Vector3(cx1 + side * 3.34, y1, z1))
+            edge_vertices.append(Vector3(cx1 + side * 3.18, y1, z1))
             edge_indices.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
     var edge_arrays := []
     edge_arrays.resize(Mesh.ARRAY_MAX)
@@ -474,7 +474,7 @@ void fragment() {
         var center_x := _road_center(z_world) - chunk.position.x
         var marker := MeshInstance3D.new()
         var marker_mesh := BoxMesh.new()
-        marker_mesh.size = Vector3(0.13, 0.035, 1.7)
+        marker_mesh.size = Vector3(0.18, 0.045, 2.8)
         marker.mesh = marker_mesh
         marker.position = Vector3(center_x, _terrain_height(chunk.position.x + center_x, z_world) + 0.145, z_local)
         var paint := StandardMaterial3D.new()
