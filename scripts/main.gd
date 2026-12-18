@@ -87,7 +87,7 @@ func _physics_process(delta: float) -> void:
             accel += 1.0
     if braking or Input.is_action_pressed("ui_down"):
         accel += -signf(speed) * 1.65
-    var gear_limit := TOP_SPEEDS[car_index] if current_gear == 6 else TOP_SPEEDS[car_index] * (0.18 + float(maxi(current_gear, 1)) * 0.137)
+    var gear_limit: float = float(TOP_SPEEDS[car_index]) if current_gear == 6 else float(TOP_SPEEDS[car_index]) * (0.18 + float(maxi(current_gear, 1)) * 0.137)
     if current_gear == -1:
         speed = clampf(speed + accel * 25.0 * delta, -22.0, 0.0)
     elif current_gear == 0:
