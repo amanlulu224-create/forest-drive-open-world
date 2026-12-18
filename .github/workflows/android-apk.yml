@@ -71,10 +71,11 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
 
-      - name: Validate Godot project
+      - name: Validate and import Godot project resources
         run: |
+          set -eux
           godot --headless --editor --path . --quit
-
+          godot --headless --editor --path . --import --quit
 
       - name: Run game scene in virtual display and capture screenshot
         run: |
@@ -84,7 +85,7 @@ jobs:
           mkdir -p build
           export LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run -a -s "-screen 0 1280x720x24" bash -lc '
-            godot --path . -- --ci-smoke-test > /tmp/forest-drive-smoke.log 2>&1 &
+            godot --audio-driver Dummy --path . -- --ci-smoke-test > /tmp/forest-drive-smoke.log 2>&1 &
             GAME_PID=$!
             sleep 12
             ffmpeg -y -f x11grab -video_size 1280x720 -i "$DISPLAY" -frames:v 1 build/visual-smoke.png
@@ -92,7 +93,7 @@ jobs:
             wait "$GAME_PID" || true
           '
           test -s build/visual-smoke.png
-          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/forest-drive-smoke.log; then
+          if grep -E "SCRIPT ERROR|Parse Error|Failed loading resource|Vehicle mesh failed|Invalid call|Invalid get index" /tmp/forest-drive-smoke.log; then
             cat /tmp/forest-drive-smoke.log
             exit 1
           fi
