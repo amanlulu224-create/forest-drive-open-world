@@ -118,6 +118,30 @@ func _make_world() -> void:
     sun.light_energy = 1.15
     add_child(sun)
     _update_streaming(true)
+    _make_mountain_backdrop()
+
+func _make_mountain_backdrop() -> void:
+    # Distant ridgelines add depth beyond the streamed playable forest.
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 734921
+    for i in range(18):
+        var angle := TAU * float(i) / 18.0 + rng.randf_range(-0.12, 0.12)
+        var distance := rng.randf_range(430.0, 690.0)
+        var peak := MeshInstance3D.new()
+        var mountain := CylinderMesh.new()
+        mountain.top_radius = rng.randf_range(2.0, 10.0)
+        mountain.bottom_radius = rng.randf_range(70.0, 125.0)
+        mountain.height = rng.randf_range(95.0, 185.0)
+        mountain.radial_segments = 7
+        peak.mesh = mountain
+        peak.position = Vector3(cos(angle) * distance, mountain.height * 0.34 - 8.0, sin(angle) * distance)
+        peak.rotation.y = rng.randf_range(0.0, TAU)
+        var rock := StandardMaterial3D.new()
+        rock.albedo_color = [Color(0.16,0.21,0.19), Color(0.20,0.25,0.22), Color(0.25,0.28,0.25)][i % 3]
+        rock.roughness = 1.0
+        peak.material_override = rock
+        peak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(peak)
 
 func _terrain_height(x: float, z: float) -> float:
     # Layered rolling hills with smaller ridges; keep the road corridor gently graded.
@@ -177,13 +201,36 @@ func _create_chunk(key: Vector2i) -> void:
     terrain_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
     var terrain := MeshInstance3D.new()
     terrain.mesh = terrain_mesh
-    var grass := StandardMaterial3D.new()
-    grass.albedo_color = Color(0.20, 0.34, 0.16)
-    grass.roughness = 1.0
-    grass.uv1_triplanar = true
-    grass.uv1_world_triplanar = true
-    grass.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-    terrain.material_override = grass
+    var terrain_shader := Shader.new()
+    terrain_shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void fragment() {
+    vec2 p = VERTEX.xz * 0.42;
+    float n = noise2(p) * 0.55 + noise2(p * 2.7) * 0.28 + noise2(p * 8.0) * 0.17;
+    float patches = noise2(p * 0.16);
+    vec3 soil = mix(vec3(0.12,0.105,0.075), vec3(0.22,0.18,0.12), n);
+    vec3 grass = mix(vec3(0.075,0.16,0.075), vec3(0.20,0.30,0.12), patches);
+    float blend = smoothstep(0.24, 0.68, n + patches * 0.22);
+    ALBEDO = mix(grass, soil, blend * 0.58);
+    ROUGHNESS = 1.0;
+}
+"""
+    var terrain_material := ShaderMaterial.new()
+    terrain_material.shader = terrain_shader
+    terrain.material_override = terrain_material
     chunk.add_child(terrain)
     var terrain_body := StaticBody3D.new()
     var terrain_collision := CollisionShape3D.new()
@@ -241,12 +288,24 @@ func _make_chunk_road(chunk: Node3D, key: Vector2i) -> void:
     road_arrays[Mesh.ARRAY_INDEX] = road_indices
     road_arrays[Mesh.ARRAY_TEX_UV] = road_uvs
     road_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, road_arrays)
-    var asphalt := StandardMaterial3D.new()
-    asphalt.albedo_color = Color(0.105, 0.115, 0.12)
-    asphalt.roughness = 0.94
-    asphalt.metallic = 0.0
-    asphalt.uv1_triplanar = true
-    asphalt.uv1_world_triplanar = true
+    var asphalt_shader := Shader.new()
+    asphalt_shader.code = """
+shader_type spatial;
+float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 19.19);
+    return fract(p.x * p.y);
+}
+void fragment() {
+    vec2 p = VERTEX.xz * vec2(3.2, 1.7);
+    float grain = hash21(floor(p)) * 0.20 + hash21(floor(p * 3.1)) * 0.08;
+    float variation = sin(p.x * 0.7 + sin(p.y * 0.2)) * 0.025;
+    ALBEDO = vec3(0.075, 0.082, 0.087) + grain + variation;
+    ROUGHNESS = 0.96;
+}
+"""
+    var asphalt := ShaderMaterial.new()
+    asphalt.shader = asphalt_shader
     road_mesh.surface_set_material(0, asphalt)
     var road_instance := MeshInstance3D.new()
     road_instance.mesh = road_mesh
