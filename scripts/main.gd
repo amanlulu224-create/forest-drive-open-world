@@ -30,6 +30,18 @@ var gear_label: Label
 var car_label: Label
 var sun: DirectionalLight3D
 var engine_player: AudioStreamPlayer3D
+var hud_layer: CanvasLayer
+var menu_layer: CanvasLayer
+var game_started := false
+var active_touches: Dictionary = {}
+var touch_control_rects := {
+    "left": Rect2(35, 565, 150, 95),
+    "right": Rect2(195, 565, 150, 95),
+    "brake": Rect2(920, 565, 145, 95),
+    "accelerator": Rect2(1090, 565, 150, 95),
+    "handbrake": Rect2(760, 620, 145, 55),
+    "horn": Rect2(770, 565, 135, 95)
+}
 
 func _ready() -> void:
     _make_world()
@@ -40,8 +52,12 @@ func _ready() -> void:
     _make_engine_audio()
     _make_garage()
     _select_car(0)
+    _make_main_menu()
+    hud_layer.visible = false
 
 func _physics_process(delta: float) -> void:
+    if not game_started:
+        return
     if garage_panel and garage_panel.visible:
         return
     var accel := 0.0
@@ -432,8 +448,9 @@ func _make_camera() -> void:
     add_child(camera)
 
 func _make_hud() -> void:
-    var layer := CanvasLayer.new()
-    add_child(layer)
+    hud_layer = CanvasLayer.new()
+    add_child(hud_layer)
+    var layer := hud_layer
     var panel := ColorRect.new()
     panel.color = Color(0.015, 0.025, 0.02, 0.78)
     panel.position = Vector2(18, 18)
@@ -442,16 +459,137 @@ func _make_hud() -> void:
     speed_label = _label(layer, "SPEED  000 km/h", Vector2(32, 28), 22)
     gear_label = _label(layer, "GEAR  1", Vector2(32, 62), 16)
     car_label = _label(layer, CAR_NAMES[0], Vector2(32, 92), 12)
-    _button(layer, "ACCEL", Vector2(1090, 565), Vector2(150, 95), func(): throttle = true, func(): throttle = false)
-    _button(layer, "BRAKE", Vector2(920, 565), Vector2(145, 95), func(): braking = true, func(): braking = false)
-    _button(layer, "HANDBRAKE", Vector2(760, 620), Vector2(145, 55), func(): handbrake = true, func(): handbrake = false)
-    _button(layer, "STEER LEFT", Vector2(35, 565), Vector2(150, 95), func(): steer_left_pressed = true, func(): steer_left_pressed = false)
-    _button(layer, "STEER RIGHT", Vector2(195, 565), Vector2(150, 95), func(): steer_right_pressed = true, func(): steer_right_pressed = false)
+    _touch_pad(layer, "◀", Vector2(35, 565), Vector2(150, 95))
+    _touch_pad(layer, "▶", Vector2(195, 565), Vector2(150, 95))
+    _touch_pad(layer, "BRAKE", Vector2(920, 565), Vector2(145, 95))
+    _touch_pad(layer, "ACCEL", Vector2(1090, 565), Vector2(150, 95))
+    _touch_pad(layer, "HANDBRAKE", Vector2(760, 620), Vector2(145, 55))
+    _touch_pad(layer, "HORN", Vector2(770, 565), Vector2(135, 95))
     _button(layer, "CAMERA", Vector2(1070, 28), Vector2(150, 48), _toggle_camera)
     _button(layer, "GARAGE", Vector2(900, 28), Vector2(120, 48), _toggle_garage)
-    _button(layer, "HORN", Vector2(770, 565), Vector2(135, 95), _play_horn)
     _button(layer, "DAY / NIGHT", Vector2(730, 28), Vector2(150, 48), _toggle_day)
     _button(layer, "FOG", Vector2(560, 28), Vector2(150, 48), _toggle_fog)
+
+func _touch_pad(parent: Node, value: String, pos: Vector2, size: Vector2) -> void:
+    var pad := Panel.new()
+    pad.position = pos
+    pad.size = size
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.025, 0.075, 0.055, 0.72)
+    style.border_color = Color(0.18, 0.82, 0.48, 0.9)
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(18)
+    pad.add_theme_stylebox_override("panel", style)
+    pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    parent.add_child(pad)
+    var caption := Label.new()
+    caption.text = value
+    caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    caption.add_theme_font_size_override("font_size", 22)
+    caption.add_theme_color_override("font_color", Color(0.88, 1.0, 0.92))
+    caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    pad.add_child(caption)
+
+func _input(event: InputEvent) -> void:
+    if not game_started:
+        return
+    if event is InputEventScreenTouch:
+        if event.pressed:
+            _assign_touch(event.index, event.position)
+        else:
+            active_touches.erase(event.index)
+            _refresh_touch_controls()
+    elif event is InputEventScreenDrag:
+        _assign_touch(event.index, event.position)
+    elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+        if event.pressed:
+            _assign_touch(-1, event.position)
+        else:
+            active_touches.erase(-1)
+            _refresh_touch_controls()
+    elif event is InputEventMouseMotion and active_touches.has(-1):
+        _assign_touch(-1, event.position)
+
+func _assign_touch(touch_id: int, point: Vector2) -> void:
+    var action := ""
+    for key in touch_control_rects:
+        if touch_control_rects[key].has_point(point):
+            action = key
+            break
+    if action == "":
+        active_touches.erase(touch_id)
+    else:
+        active_touches[touch_id] = action
+    _refresh_touch_controls()
+
+func _refresh_touch_controls() -> void:
+    var held: Dictionary = {}
+    for action in active_touches.values():
+        held[action] = true
+    steer_left_pressed = held.has("left")
+    steer_right_pressed = held.has("right")
+    braking = held.has("brake")
+    throttle = held.has("accelerator")
+    handbrake = held.has("handbrake")
+    if held.has("horn") and not horn_player.playing:
+        _play_horn()
+
+func _make_main_menu() -> void:
+    menu_layer = CanvasLayer.new()
+    menu_layer.layer = 10
+    add_child(menu_layer)
+    var backdrop := ColorRect.new()
+    backdrop.color = Color(0.012, 0.035, 0.028, 0.97)
+    backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    menu_layer.add_child(backdrop)
+    var title := Label.new()
+    title.text = "FOREST DRIVE"
+    title.position = Vector2(120, 125)
+    title.size = Vector2(1040, 90)
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.add_theme_font_size_override("font_size", 64)
+    title.add_theme_color_override("font_color", Color(0.30, 0.95, 0.58))
+    menu_layer.add_child(title)
+    var subtitle := Label.new()
+    subtitle.text = "OPEN WORLD  •  EXPLORE THE WILD"
+    subtitle.position = Vector2(120, 215)
+    subtitle.size = Vector2(1040, 42)
+    subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    subtitle.add_theme_font_size_override("font_size", 20)
+    subtitle.add_theme_color_override("font_color", Color(0.72, 0.82, 0.75))
+    menu_layer.add_child(subtitle)
+    _menu_button(menu_layer, "PLAY", Vector2(465, 330), Vector2(350, 72), _start_game)
+    _menu_button(menu_layer, "GARAGE", Vector2(465, 420), Vector2(350, 62), _open_menu_garage)
+    _menu_button(menu_layer, "EXIT", Vector2(465, 500), Vector2(350, 54), func(): get_tree().quit())
+
+func _menu_button(parent: Node, caption: String, pos: Vector2, size: Vector2, action: Callable) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.position = pos
+    button.size = size
+    button.add_theme_font_size_override("font_size", 24)
+    button.add_theme_color_override("font_color", Color(0.92, 1.0, 0.95))
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.035, 0.16, 0.10)
+    style.border_color = Color(0.20, 0.85, 0.48)
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(16)
+    button.add_theme_stylebox_override("normal", style)
+    button.pressed.connect(action)
+    parent.add_child(button)
+
+func _start_game() -> void:
+    game_started = true
+    menu_layer.visible = false
+    hud_layer.visible = true
+
+func _open_menu_garage() -> void:
+    menu_layer.visible = false
+    hud_layer.visible = true
+    if garage_panel:
+        garage_panel.visible = true
 
 func _label(parent: Node, value: String, pos: Vector2, font_size: int) -> Label:
     var label := Label.new()
