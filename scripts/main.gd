@@ -352,16 +352,18 @@ func _make_car() -> void:
     car_visual = Node3D.new()
     car_visual.name = "VehicleVisual"
     car_body.add_child(car_visual)
-    var visual := car_visual
+    var fallback := Node3D.new()
+    fallback.name = "GenericFallback"
+    car_visual.add_child(fallback)
     car_paint = MeshInstance3D.new()
     var base := BoxMesh.new()
     base.size = Vector3(2.05, 0.62, 4.35)
     car_paint.mesh = base
     car_paint.position.y = 0.05
-    visual.add_child(car_paint)
-    _add_car_part(visual, Vector3(0, 0.57, 0.18), Vector3(1.55, 0.72, 2.05), Color(0.07, 0.09, 0.10), true)
-    _add_car_part(visual, Vector3(0, 0.20, -2.16), Vector3(1.85, 0.16, 0.22), Color(0.08, 0.08, 0.08))
-    _add_car_part(visual, Vector3(0, 0.18, 2.16), Vector3(1.85, 0.16, 0.22), Color(0.08, 0.08, 0.08))
+    fallback.add_child(car_paint)
+    _add_car_part(fallback, Vector3(0, 0.57, 0.18), Vector3(1.55, 0.72, 2.05), Color(0.07, 0.09, 0.10), true)
+    _add_car_part(fallback, Vector3(0, 0.20, -2.16), Vector3(1.85, 0.16, 0.22), Color(0.08, 0.08, 0.08))
+    _add_car_part(fallback, Vector3(0, 0.18, 2.16), Vector3(1.85, 0.16, 0.22), Color(0.08, 0.08, 0.08))
     for x in [-0.82, 0.82]:
         for z in [-1.42, 1.42]:
             var wheel := MeshInstance3D.new()
@@ -375,23 +377,19 @@ func _make_car() -> void:
             var rubber := StandardMaterial3D.new()
             rubber.albedo_color = Color(0.018, 0.018, 0.018)
             wheel.material_override = rubber
-            visual.add_child(wheel)
-            var hub := MeshInstance3D.new()
-            var hub_mesh := CylinderMesh.new()
-            hub_mesh.top_radius = 0.17
-            hub_mesh.bottom_radius = 0.17
-            hub_mesh.height = 0.275
-            hub.mesh = hub_mesh
-            hub.rotation.z = PI / 2
-            hub.position = Vector3(x * 1.015, -0.28, z)
-            var metal := StandardMaterial3D.new()
-            metal.albedo_color = Color(0.55, 0.58, 0.60)
-            hub.material_override = metal
-            visual.add_child(hub)
-    for x in [-0.72, 0.72]:
-        _add_car_part(visual, Vector3(x, 0.18, -2.20), Vector3(0.38, 0.13, 0.05), Color(1.0, 0.92, 0.72))
-        _add_car_part(visual, Vector3(x, 0.18, 2.20), Vector3(0.42, 0.14, 0.06), Color(0.75, 0.025, 0.02))
-    _add_car_part(visual, Vector3(0, 0.62, -1.82), Vector3(1.75, 0.07, 0.12), Color(0.06, 0.06, 0.06))
+            fallback.add_child(wheel)
+    var imported := MeshInstance3D.new()
+    imported.name = "AventadorSVJModel"
+    imported.mesh = load("res://assets/vehicles/aventador_svj.obj") as Mesh
+    if imported.mesh == null:
+        push_error("Aventador SVJ mesh failed to load")
+    else:
+        var yellow := StandardMaterial3D.new()
+        yellow.albedo_color = Color(1.0, 0.66, 0.015)
+        yellow.metallic = 0.48
+        yellow.roughness = 0.24
+        imported.material_override = yellow
+    car_visual.add_child(imported)
 
 
 func _build_vehicle_identity() -> void:
@@ -400,6 +398,15 @@ func _build_vehicle_identity() -> void:
     model_details = Node3D.new()
     model_details.name = "VehicleIdentityDetails"
     car_visual.add_child(model_details)
+    var fallback := car_visual.get_node_or_null("GenericFallback")
+    var imported := car_visual.get_node_or_null("AventadorSVJModel")
+    if fallback:
+        fallback.visible = car_index != 0
+    if imported:
+        imported.visible = car_index == 0
+    if car_index == 0:
+        car_visual.scale = Vector3.ONE
+        return
     if car_index == 0:
         car_visual.scale = Vector3(1.0, 0.78, 0.94)
         _add_car_part(model_details, Vector3(0, -0.12, -2.05), Vector3(1.82, 0.20, 0.48), CAR_COLORS[0])
