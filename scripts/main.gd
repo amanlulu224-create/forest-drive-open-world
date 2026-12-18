@@ -674,6 +674,10 @@ func _toggle_garage() -> void:
         handbrake = false
         steer_left_pressed = false
         steer_right_pressed = false
+        active_touches.clear()
+        if not garage_panel.visible and not game_started:
+            hud_layer.visible = false
+            menu_layer.visible = true
 
 func _garage_select(index: int) -> void:
     _select_car(index)
