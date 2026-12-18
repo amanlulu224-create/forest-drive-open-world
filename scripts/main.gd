@@ -292,42 +292,55 @@ func _make_tree(parent: Node3D, pos: Vector3, scale_factor: float, rng: RandomNu
     obstacle.position = pos
     var trunk := MeshInstance3D.new()
     var trunk_mesh := CylinderMesh.new()
-    trunk_mesh.top_radius = 0.22 * scale_factor
-    trunk_mesh.bottom_radius = 0.34 * scale_factor
-    trunk_mesh.height = 3.0 * scale_factor
+    trunk_mesh.top_radius = 0.16 * scale_factor
+    trunk_mesh.bottom_radius = 0.30 * scale_factor
+    trunk_mesh.height = 3.8 * scale_factor
     trunk.mesh = trunk_mesh
     var bark := StandardMaterial3D.new()
-    bark.albedo_color = Color(0.22, 0.12, 0.065)
+    bark.albedo_color = Color(0.19, 0.105, 0.055)
+    bark.roughness = 1.0
     trunk.material_override = bark
-    trunk.position.y = 1.5 * scale_factor
+    trunk.position.y = 1.9 * scale_factor
     obstacle.add_child(trunk)
     var trunk_collider := CollisionShape3D.new()
     var trunk_shape := CylinderShape3D.new()
-    trunk_shape.radius = 0.38 * scale_factor
-    trunk_shape.height = 3.0 * scale_factor
+    trunk_shape.radius = 0.34 * scale_factor
+    trunk_shape.height = 3.8 * scale_factor
     trunk_collider.shape = trunk_shape
-    trunk_collider.position.y = 1.5 * scale_factor
+    trunk_collider.position.y = 1.9 * scale_factor
     obstacle.add_child(trunk_collider)
-    var crown := MeshInstance3D.new()
-    var crown_mesh := SphereMesh.new()
-    crown_mesh.radius = 1.65 * scale_factor
-    crown_mesh.height = 3.5 * scale_factor
-    crown.mesh = crown_mesh
-    var leaves := StandardMaterial3D.new()
-    leaves.albedo_color = [Color(0.06, 0.20, 0.09), Color(0.08, 0.27, 0.12), Color(0.12, 0.30, 0.14)][rng.randi_range(0, 2)]
-    crown.material_override = leaves
-    crown.position.y = 3.7 * scale_factor
-    obstacle.add_child(crown)
+    var pine := rng.randf() < 0.68
+    if pine:
+        # Three overlapping conifer tiers create a recognizable forest pine silhouette.
+        for tier in range(3):
+            var crown := MeshInstance3D.new()
+            var cone := CylinderMesh.new()
+            cone.top_radius = 0.0
+            cone.bottom_radius = (1.75 - tier * 0.30) * scale_factor
+            cone.height = (2.65 - tier * 0.12) * scale_factor
+            cone.radial_segments = 7
+            crown.mesh = cone
+            var needles := StandardMaterial3D.new()
+            needles.albedo_color = [Color(0.035, 0.15, 0.075), Color(0.045, 0.19, 0.085), Color(0.07, 0.22, 0.10)][rng.randi_range(0, 2)]
+            needles.roughness = 1.0
+            crown.material_override = needles
+            crown.position.y = (3.15 + tier * 0.82) * scale_factor
+            obstacle.add_child(crown)
+    else:
+        # Broadleaf trees use several offset crowns rather than one oversized sphere.
+        for crown_i in range(5):
+            var crown := MeshInstance3D.new()
+            var crown_mesh := SphereMesh.new()
+            crown_mesh.radius = rng.randf_range(0.85, 1.25) * scale_factor
+            crown_mesh.height = rng.randf_range(1.55, 2.25) * scale_factor
+            crown.mesh = crown_mesh
+            var leaves := StandardMaterial3D.new()
+            leaves.albedo_color = [Color(0.07, 0.22, 0.095), Color(0.10, 0.28, 0.12), Color(0.14, 0.31, 0.14)][rng.randi_range(0, 2)]
+            leaves.roughness = 1.0
+            crown.material_override = leaves
+            crown.position = Vector3(rng.randf_range(-0.85, 0.85) * scale_factor, rng.randf_range(3.4, 4.5) * scale_factor, rng.randf_range(-0.75, 0.75) * scale_factor)
+            obstacle.add_child(crown)
     parent.add_child(obstacle)
-    for crown_i in range(3):
-        var cluster := MeshInstance3D.new()
-        var cluster_mesh := SphereMesh.new()
-        cluster_mesh.radius = rng.randf_range(0.72, 1.02) * scale_factor
-        cluster_mesh.height = rng.randf_range(1.5, 2.1) * scale_factor
-        cluster.mesh = cluster_mesh
-        cluster.position = Vector3(rng.randf_range(-0.62, 0.62) * scale_factor, rng.randf_range(3.2, 4.1) * scale_factor, rng.randf_range(-0.55, 0.55) * scale_factor)
-        cluster.material_override = leaves
-        obstacle.add_child(cluster)
 
 func _make_grass_and_rocks(chunk: Node3D, key: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
