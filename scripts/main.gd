@@ -1,5 +1,20 @@
 extends Node3D
 
+class SteeringWheelDisplay extends Control:
+    var wheel_angle := 0.0
+    func _draw() -> void:
+        var center := size * 0.5
+        var radius := minf(size.x, size.y) * 0.39
+        draw_circle(center, radius + 12.0, Color(0.01, 0.025, 0.02, 0.55))
+        draw_arc(center, radius, 0.0, TAU, 72, Color(0.16, 0.82, 0.48, 0.98), 13.0, true)
+        draw_arc(center, radius - 9.0, 0.0, TAU, 72, Color(0.035, 0.10, 0.075, 1.0), 3.0, true)
+        var spoke_color := Color(0.70, 0.88, 0.77, 0.95)
+        for a in [-PI * 0.5, PI * 0.18, PI * 0.82]:
+            var p := Vector2(cos(a + wheel_angle), sin(a + wheel_angle)) * radius * 0.78
+            draw_line(center, center + p, spoke_color, 8.0, true)
+        draw_circle(center, radius * 0.22, Color(0.045, 0.10, 0.075, 1.0))
+        draw_arc(center, radius * 0.22, 0.0, TAU, 48, Color(0.25, 0.90, 0.57), 3.0, true)
+
 const CAR_NAMES := ["Yellow Lamborghini Aventador SVJ", "Black Rolls-Royce Phantom VIII", "Dark Grey Mahindra Scorpio N"]
 const CAR_COLORS := [Color(1.0, 0.72, 0.03), Color(0.035, 0.04, 0.045), Color(0.20, 0.22, 0.23)]
 const TOP_SPEEDS := [245.0, 190.0, 175.0]
@@ -9,6 +24,9 @@ var speed := 0.0
 var steering := 0.0
 var steer_left_pressed := false
 var steer_right_pressed := false
+var steering_touch_id := -1
+var steering_wheel_ui: SteeringWheelDisplay
+var current_gear := 1
 var garage_panel: Panel
 var horn_player: AudioStreamPlayer3D
 var throttle := false
@@ -34,13 +52,12 @@ var hud_layer: CanvasLayer
 var menu_layer: CanvasLayer
 var game_started := false
 var active_touches: Dictionary = {}
+var steering_wheel_rect := Rect2(28, 492, 190, 190)
 var touch_control_rects := {
-    "left": Rect2(35, 565, 150, 95),
-    "right": Rect2(195, 565, 150, 95),
-    "brake": Rect2(920, 565, 145, 95),
-    "accelerator": Rect2(1090, 565, 150, 95),
-    "handbrake": Rect2(760, 620, 145, 55),
-    "horn": Rect2(770, 565, 135, 95)
+    "brake": Rect2(890, 565, 145, 95),
+    "accelerator": Rect2(1080, 565, 150, 95),
+    "handbrake": Rect2(890, 665, 145, 45),
+    "horn": Rect2(740, 565, 125, 95)
 }
 
 func _ready() -> void:
@@ -64,17 +81,31 @@ func _physics_process(delta: float) -> void:
         return
     var accel := 0.0
     if throttle or Input.is_action_pressed("ui_up"):
-        accel += 1.0
+        if current_gear == -1:
+            accel -= 0.72
+        elif current_gear >= 1:
+            accel += 1.0
     if braking or Input.is_action_pressed("ui_down"):
-        accel -= 1.5
-    speed = clampf(speed + accel * 34.0 * delta, -18.0, TOP_SPEEDS[car_index])
+        accel += -signf(speed) * 1.65
+    var gear_limit := TOP_SPEEDS[car_index] if current_gear == 6 else TOP_SPEEDS[car_index] * (0.18 + float(maxi(current_gear, 1)) * 0.137)
+    if current_gear == -1:
+        speed = clampf(speed + accel * 25.0 * delta, -22.0, 0.0)
+    elif current_gear == 0:
+        speed = move_toward(speed, 0.0, 9.0 * delta)
+    else:
+        speed = clampf(speed + accel * 34.0 * delta, 0.0, gear_limit)
     if not throttle and not braking:
         speed = move_toward(speed, 0.0, 5.5 * delta)
-    var steer_input := float(steer_right_pressed) - float(steer_left_pressed) + steering
+    var steer_input := steering
     if Input.is_action_pressed("ui_left"):
         steer_input -= 1.0
     if Input.is_action_pressed("ui_right"):
         steer_input += 1.0
+    steer_input = clampf(steer_input, -1.0, 1.0)
+    steering = move_toward(steering, 0.0, delta * 1.8) if steering_touch_id == -1 else steering
+    if steering_wheel_ui:
+        steering_wheel_ui.wheel_angle = -steering * 1.18
+        steering_wheel_ui.queue_redraw()
     var steer_factor := clampf(absf(speed) / 45.0, 0.18, 1.0)
     car_body.rotate_y(-steer_input * steer_factor * delta * 1.25)
     car_body.velocity.x = (-car_body.global_basis.z * speed * 0.22).x
@@ -87,14 +118,15 @@ func _physics_process(delta: float) -> void:
     if engine_player:
         engine_player.pitch_scale = 0.72 + minf(absf(speed) / 180.0, 1.0) * 0.85
         engine_player.volume_db = -15.0 + minf(absf(speed) / 180.0, 1.0) * 7.0
+    var camera_offset := Vector3(0, 4.2, 9.2) if camera_mode == 0 else Vector3(0, 1.35, -0.15)
+    var desired_camera_position := car_body.global_position + car_body.global_basis * camera_offset
+    camera.global_position = camera.global_position.lerp(desired_camera_position, 1.0 - exp(-5.5 * delta))
     if camera_mode == 0:
-        camera.global_position = car_body.global_position + car_body.global_basis * Vector3(0, 4.5, 10.0)
-        camera.look_at(car_body.global_position + Vector3(0, 1.2, 0))
+        camera.look_at(car_body.global_position + Vector3(0, 1.15, 0))
     else:
-        camera.global_position = car_body.global_position + car_body.global_basis * Vector3(0, 1.35, -0.15)
         camera.rotation = car_body.rotation
     speed_label.text = "SPEED  %03d km/h" % int(absf(speed))
-    gear_label.text = "GEAR  " + ("R" if speed < -0.5 else ("1" if speed < 1.0 else str(clampi(int(absf(speed) / 35.0) + 1, 1, 8))))
+    gear_label.text = "GEAR  " + ("R" if current_gear == -1 else ("N" if current_gear == 0 else str(current_gear)))
     car_label.text = CAR_NAMES[car_index]
 
 func _make_world() -> void:
@@ -598,12 +630,24 @@ func _make_hud() -> void:
     speed_label = _label(layer, "SPEED  000 km/h", Vector2(32, 28), 22)
     gear_label = _label(layer, "GEAR  1", Vector2(32, 62), 16)
     car_label = _label(layer, CAR_NAMES[0], Vector2(32, 92), 12)
-    _touch_pad(layer, "◀", Vector2(35, 565), Vector2(150, 95))
-    _touch_pad(layer, "▶", Vector2(195, 565), Vector2(150, 95))
-    _touch_pad(layer, "BRAKE", Vector2(920, 565), Vector2(145, 95))
-    _touch_pad(layer, "ACCEL", Vector2(1090, 565), Vector2(150, 95))
-    _touch_pad(layer, "HANDBRAKE", Vector2(760, 620), Vector2(145, 55))
-    _touch_pad(layer, "HORN", Vector2(770, 565), Vector2(135, 95))
+    steering_wheel_ui = SteeringWheelDisplay.new()
+    steering_wheel_ui.position = steering_wheel_rect.position
+    steering_wheel_ui.size = steering_wheel_rect.size
+    steering_wheel_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    layer.add_child(steering_wheel_ui)
+    _touch_pad(layer, "BRAKE", Vector2(890, 565), Vector2(145, 95))
+    _touch_pad(layer, "ACCEL", Vector2(1080, 565), Vector2(150, 95))
+    _touch_pad(layer, "HANDBRAKE", Vector2(890, 665), Vector2(145, 45))
+    _touch_pad(layer, "HORN", Vector2(740, 565), Vector2(125, 95))
+    var gear_names := ["R", "N", "1", "2", "3", "4", "5", "6"]
+    for i in range(gear_names.size()):
+        var gear_button := Button.new()
+        gear_button.text = gear_names[i]
+        gear_button.position = Vector2(350 + i * 62, 625)
+        gear_button.size = Vector2(54, 48)
+        gear_button.add_theme_font_size_override("font_size", 19)
+        gear_button.pressed.connect(_set_gear.bind(i - 1))
+        layer.add_child(gear_button)
     _button(layer, "CAMERA", Vector2(1070, 28), Vector2(150, 48), _toggle_camera)
     _button(layer, "GARAGE", Vector2(900, 28), Vector2(120, 48), _toggle_garage)
     _button(layer, "DAY / NIGHT", Vector2(730, 28), Vector2(150, 48), _toggle_day)
@@ -639,6 +683,8 @@ func _input(event: InputEvent) -> void:
             _assign_touch(event.index, event.position)
         else:
             active_touches.erase(event.index)
+            if steering_touch_id == event.index:
+                steering_touch_id = -1
             _refresh_touch_controls()
     elif event is InputEventScreenDrag:
         _assign_touch(event.index, event.position)
@@ -647,11 +693,23 @@ func _input(event: InputEvent) -> void:
             _assign_touch(-1, event.position)
         else:
             active_touches.erase(-1)
+            if steering_touch_id == -1:
+                steering_touch_id = -1
             _refresh_touch_controls()
     elif event is InputEventMouseMotion and active_touches.has(-1):
         _assign_touch(-1, event.position)
 
 func _assign_touch(touch_id: int, point: Vector2) -> void:
+    if active_touches.get(touch_id, "") == "steering_wheel" or steering_wheel_rect.has_point(point):
+        active_touches[touch_id] = "steering_wheel"
+        steering_touch_id = touch_id
+        var wheel_center := steering_wheel_rect.position.x + steering_wheel_rect.size.x * 0.5
+        var wheel_radius := steering_wheel_rect.size.x * 0.38
+        steering = clampf((point.x - wheel_center) / wheel_radius, -1.0, 1.0)
+        if steering_wheel_ui:
+            steering_wheel_ui.wheel_angle = -steering * 1.18
+            steering_wheel_ui.queue_redraw()
+        return
     var action := ""
     for key in touch_control_rects:
         if touch_control_rects[key].has_point(point):
@@ -659,6 +717,8 @@ func _assign_touch(touch_id: int, point: Vector2) -> void:
             break
     if action == "":
         active_touches.erase(touch_id)
+        if steering_touch_id == touch_id:
+            steering_touch_id = -1
     else:
         active_touches[touch_id] = action
     _refresh_touch_controls()
@@ -667,13 +727,19 @@ func _refresh_touch_controls() -> void:
     var held: Dictionary = {}
     for action in active_touches.values():
         held[action] = true
-    steer_left_pressed = held.has("left")
-    steer_right_pressed = held.has("right")
+    steer_left_pressed = false
+    steer_right_pressed = false
     braking = held.has("brake")
     throttle = held.has("accelerator")
     handbrake = held.has("handbrake")
     if held.has("horn") and not horn_player.playing:
         _play_horn()
+
+func _set_gear(value: int) -> void:
+    if absf(speed) > 3.0:
+        return
+    current_gear = clampi(value, -1, 6)
+    gear_label.text = "GEAR  " + ("R" if current_gear == -1 else ("N" if current_gear == 0 else str(current_gear)))
 
 func _make_main_menu() -> void:
     menu_layer = CanvasLayer.new()
