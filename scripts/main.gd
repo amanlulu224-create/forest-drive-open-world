@@ -213,7 +213,7 @@ func _create_chunk(key: Vector2i) -> void:
     chunk_nodes[key] = chunk
     var vertices := PackedVector3Array()
     var indices := PackedInt32Array()
-    var divisions := 24
+    var divisions := 32
     var step := CHUNK_SIZE / float(divisions)
     for z in range(divisions + 1):
         for x in range(divisions + 1):
@@ -238,7 +238,7 @@ func _create_chunk(key: Vector2i) -> void:
     var terrain_shader := Shader.new()
     terrain_shader.code = """
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
+render_mode diffuse_burley, specular_schlick_ggx, world_vertex_coords;
 float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
@@ -252,14 +252,25 @@ float noise2(vec2 p) {
                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 void fragment() {
-    vec2 p = VERTEX.xz * 0.42;
-    float n = noise2(p) * 0.55 + noise2(p * 2.7) * 0.28 + noise2(p * 8.0) * 0.17;
-    float patches = noise2(p * 0.16);
-    vec3 soil = mix(vec3(0.12,0.105,0.075), vec3(0.22,0.18,0.12), n);
-    vec3 grass = mix(vec3(0.075,0.16,0.075), vec3(0.20,0.30,0.12), patches);
-    float blend = smoothstep(0.24, 0.68, n + patches * 0.22);
-    ALBEDO = mix(grass, soil, blend * 0.58);
-    ROUGHNESS = 1.0;
+    vec2 p = VERTEX.xz * 0.34;
+    float broad = noise2(p * 0.12);
+    float medium = noise2(p * 1.8);
+    float fine = noise2(p * 13.0);
+    float grass_var = noise2(p * 0.48 + vec2(17.0, 8.0));
+    vec3 deep_grass = vec3(0.035, 0.105, 0.038);
+    vec3 fresh_grass = vec3(0.105, 0.235, 0.065);
+    vec3 sunlit_grass = vec3(0.19, 0.31, 0.095);
+    vec3 grass = mix(deep_grass, fresh_grass, grass_var);
+    grass = mix(grass, sunlit_grass, smoothstep(0.60, 0.88, medium) * 0.42);
+    vec3 dark_soil = vec3(0.105, 0.085, 0.055);
+    vec3 rich_soil = vec3(0.19, 0.145, 0.085);
+    vec3 soil = mix(dark_soil, rich_soil, medium);
+    float exposed_soil = smoothstep(0.68, 0.88, broad + medium * 0.16) * 0.28;
+    float patch = smoothstep(0.72, 0.94, noise2(p * 0.20 + vec2(31.0, 4.0))) * 0.20;
+    vec3 ground = mix(grass, soil, clamp(exposed_soil + patch, 0.0, 0.38));
+    ground *= 0.88 + fine * 0.18;
+    ALBEDO = ground;
+    ROUGHNESS = 0.96;
 }
 """
     var terrain_material := ShaderMaterial.new()
@@ -280,7 +291,7 @@ void fragment() {
     _make_stream_detail(chunk, key)
     var rng := RandomNumberGenerator.new()
     rng.seed = abs(hash(key))
-    for i in range(34):
+    for i in range(28):
         var tx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var tz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var wx := chunk.position.x + tx
@@ -325,17 +336,26 @@ func _make_chunk_road(chunk: Node3D, key: Vector2i) -> void:
     var asphalt_shader := Shader.new()
     asphalt_shader.code = """
 shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx, world_vertex_coords;
 float hash21(vec2 p) {
     p = fract(p * vec2(127.1, 311.7));
     p += dot(p, p + 19.19);
     return fract(p.x * p.y);
 }
+float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+               mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void fragment() {
-    vec2 p = VERTEX.xz * vec2(3.2, 1.7);
-    float grain = hash21(floor(p)) * 0.20 + hash21(floor(p * 3.1)) * 0.08;
-    float variation = sin(p.x * 0.7 + sin(p.y * 0.2)) * 0.025;
-    ALBEDO = vec3(0.075, 0.082, 0.087) + grain + variation;
-    ROUGHNESS = 0.96;
+    vec2 p = VERTEX.xz * vec2(2.7, 3.6);
+    float grain = noise2(p * 5.0) * 0.10 + noise2(p * 22.0) * 0.045;
+    float aggregate = noise2(p * 0.55) * 0.07;
+    float wear = smoothstep(0.62, 0.92, noise2(p * 0.18 + vec2(12.0, 5.0))) * 0.035;
+    ALBEDO = vec3(0.038, 0.045, 0.050) + grain + aggregate - wear;
+    ROUGHNESS = 0.91;
 }
 """
     var asphalt := ShaderMaterial.new()
@@ -354,9 +374,25 @@ void fragment() {
     shoulder_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shoulder_arrays)
     var shoulder_instance := MeshInstance3D.new()
     shoulder_instance.mesh = shoulder_mesh
-    var gravel := StandardMaterial3D.new()
-    gravel.albedo_color = Color(0.24, 0.22, 0.17)
-    gravel.roughness = 1.0
+    var gravel_shader := Shader.new()
+    gravel_shader.code = """
+shader_type spatial;
+render_mode world_vertex_coords;
+float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 19.19);
+    return fract(p.x * p.y);
+}
+void fragment() {
+    vec2 p = VERTEX.xz * 3.8;
+    float grit = hash21(floor(p)) * 0.16 + hash21(floor(p * 4.0)) * 0.08;
+    float damp = smoothstep(0.55, 0.9, hash21(floor(p * 0.11)));
+    ALBEDO = mix(vec3(0.16, 0.145, 0.105), vec3(0.28, 0.25, 0.19), damp) + grit;
+    ROUGHNESS = 0.98;
+}
+"""
+    var gravel := ShaderMaterial.new()
+    gravel.shader = gravel_shader
     shoulder_instance.material_override = gravel
     road.add_child(shoulder_instance)
     var road_collision := CollisionShape3D.new()
@@ -403,7 +439,7 @@ func _make_tree(parent: Node3D, pos: Vector3, scale_factor: float, rng: RandomNu
     trunk_collider.position.y = 1.9 * scale_factor
     obstacle.add_child(trunk_collider)
     var pine := rng.randf() < 0.48
-    var autumn := (not pine) and rng.randf() < 0.48
+    var autumn := false
     if pine:
         # Three overlapping conifer tiers create a recognizable forest pine silhouette.
         for tier in range(3):
@@ -442,65 +478,109 @@ func _make_tree(parent: Node3D, pos: Vector3, scale_factor: float, rng: RandomNu
 func _make_grass_and_rocks(chunk: Node3D, key: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = abs(hash(Vector3i(key.x, key.y, 77)))
-    var grass_material := StandardMaterial3D.new()
-    grass_material.albedo_color = Color(0.16, 0.31, 0.12)
-    grass_material.roughness = 1.0
-    for i in range(95):
+
+    # Batch ground cover into MultiMeshes so streamed chunks do not create
+    # hundreds of individual nodes on mobile devices.
+    var grass_mesh := BoxMesh.new()
+    grass_mesh.size = Vector3(0.075, 0.42, 0.075)
+    var grass_mat := StandardMaterial3D.new()
+    grass_mat.vertex_color_use_as_albedo = true
+    grass_mat.roughness = 1.0
+    var grass_mm := MultiMesh.new()
+    grass_mm.transform_format = MultiMesh.TRANSFORM_3D
+    grass_mm.use_colors = true
+    grass_mm.mesh = grass_mesh
+    var grass_transforms: Array[Transform3D] = []
+    var grass_colors: Array[Color] = []
+    for i in range(170):
         var gx := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var gz := rng.randf_range(3.0, CHUNK_SIZE - 3.0)
         var wx := chunk.position.x + gx
         var wz := chunk.position.z + gz
-        if absf(wx - _road_center(wz)) < 7.0:
+        if absf(wx - _road_center(wz)) < 7.5:
             continue
-        var tuft := MeshInstance3D.new()
-        var blade := BoxMesh.new()
-        blade.size = Vector3(0.07, rng.randf_range(0.22, 0.55), 0.07)
-        tuft.mesh = blade
-        tuft.position = Vector3(gx, _terrain_height(wx, wz) + blade.size.y * 0.5, gz)
-        tuft.rotation.y = rng.randf_range(0.0, TAU)
-        tuft.material_override = grass_material
-        chunk.add_child(tuft)
-    # Fallen autumn leaves scattered on verges and forest floor.
-    var leaf_colors := [Color(0.78, 0.39, 0.055), Color(0.91, 0.62, 0.12), Color(0.55, 0.19, 0.035), Color(0.68, 0.48, 0.12)]
-    for i in range(115):
+        var h := rng.randf_range(0.55, 1.65)
+        var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(1.0, h, 1.0))
+        grass_transforms.append(Transform3D(basis, Vector3(gx, _terrain_height(wx, wz) + 0.20 * h, gz)))
+        grass_colors.append([Color(0.55, 0.78, 0.38), Color(0.72, 0.86, 0.48), Color(0.38, 0.66, 0.30)][rng.randi_range(0, 2)])
+    grass_mm.instance_count = grass_transforms.size()
+    for i in range(grass_transforms.size()):
+        grass_mm.set_instance_transform(i, grass_transforms[i])
+        grass_mm.set_instance_color(i, grass_colors[i])
+    var grass_batch := MultiMeshInstance3D.new()
+    grass_batch.multimesh = grass_mm
+    grass_batch.material_override = grass_mat
+    grass_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    chunk.add_child(grass_batch)
+
+    # Small green forest-floor leaves replace the previous golden autumn scatter.
+    var litter_mesh := PlaneMesh.new()
+    litter_mesh.size = Vector2(0.24, 0.38)
+    var litter_mat := StandardMaterial3D.new()
+    litter_mat.vertex_color_use_as_albedo = true
+    litter_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+    litter_mat.roughness = 1.0
+    var litter_mm := MultiMesh.new()
+    litter_mm.transform_format = MultiMesh.TRANSFORM_3D
+    litter_mm.use_colors = true
+    litter_mm.mesh = litter_mesh
+    var litter_transforms: Array[Transform3D] = []
+    var litter_colors: Array[Color] = []
+    for i in range(95):
         var lx := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
         var lz := rng.randf_range(2.0, CHUNK_SIZE - 2.0)
         var lwx := chunk.position.x + lx
         var lwz := chunk.position.z + lz
-        if absf(lwx - _road_center(lwz)) < 5.2:
+        if absf(lwx - _road_center(lwz)) < 5.5:
             continue
-        var leaf := MeshInstance3D.new()
-        var leaf_mesh := PlaneMesh.new()
-        leaf_mesh.size = Vector2(rng.randf_range(0.12, 0.28), rng.randf_range(0.18, 0.38))
-        leaf.mesh = leaf_mesh
-        leaf.position = Vector3(lx, _terrain_height(lwx, lwz) + 0.035, lz)
-        leaf.rotation = Vector3(-PI * 0.5, rng.randf_range(0.0, TAU), rng.randf_range(-0.18, 0.18))
-        var leaf_mat := StandardMaterial3D.new()
-        leaf_mat.albedo_color = leaf_colors[rng.randi_range(0, leaf_colors.size() - 1)]
-        leaf_mat.roughness = 1.0
-        leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-        leaf.material_override = leaf_mat
-        chunk.add_child(leaf)
-    # Small flowering plants break up the grass verge.
-    for i in range(18):
+        var rot := rng.randf_range(0.0, TAU)
+        var basis := Basis(Vector3.UP, rot) * Basis(Vector3.RIGHT, -PI * 0.5)
+        basis = basis.scaled(Vector3(rng.randf_range(0.65, 1.4), 1.0, rng.randf_range(0.65, 1.4)))
+        litter_transforms.append(Transform3D(basis, Vector3(lx, _terrain_height(lwx, lwz) + 0.045, lz)))
+        litter_colors.append([Color(0.08, 0.20, 0.045), Color(0.12, 0.26, 0.055), Color(0.18, 0.29, 0.075)][rng.randi_range(0, 2)])
+    litter_mm.instance_count = litter_transforms.size()
+    for i in range(litter_transforms.size()):
+        litter_mm.set_instance_transform(i, litter_transforms[i])
+        litter_mm.set_instance_color(i, litter_colors[i])
+    var litter_batch := MultiMeshInstance3D.new()
+    litter_batch.multimesh = litter_mm
+    litter_batch.material_override = litter_mat
+    litter_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    chunk.add_child(litter_batch)
+
+    # Sparse wildflowers are batched too.
+    var flower_mesh := SphereMesh.new()
+    flower_mesh.radius = 0.11
+    flower_mesh.height = 0.16
+    var flower_mat := StandardMaterial3D.new()
+    flower_mat.vertex_color_use_as_albedo = true
+    var flower_mm := MultiMesh.new()
+    flower_mm.transform_format = MultiMesh.TRANSFORM_3D
+    flower_mm.use_colors = true
+    flower_mm.mesh = flower_mesh
+    var flower_transforms: Array[Transform3D] = []
+    var flower_colors: Array[Color] = []
+    for i in range(20):
         var fx := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var fz := rng.randf_range(4.0, CHUNK_SIZE - 4.0)
         var fwx := chunk.position.x + fx
         var fwz := chunk.position.z + fz
         if absf(fwx - _road_center(fwz)) < 8.0:
             continue
-        var flower := MeshInstance3D.new()
-        var flower_mesh := SphereMesh.new()
-        flower_mesh.radius = 0.12
-        flower_mesh.height = 0.16
-        flower.mesh = flower_mesh
-        flower.position = Vector3(fx, _terrain_height(fwx, fwz) + 0.32, fz)
-        var flower_mat := StandardMaterial3D.new()
-        flower_mat.albedo_color = [Color(0.85,0.58,0.68), Color(0.92,0.82,0.52), Color(0.72,0.78,0.88)][rng.randi_range(0,2)]
-        flower_mat.roughness = 0.85
-        flower.material_override = flower_mat
-        chunk.add_child(flower)
-    for i in range(9):
+        flower_transforms.append(Transform3D(Basis.IDENTITY, Vector3(fx, _terrain_height(fwx, fwz) + 0.14, fz)))
+        flower_colors.append([Color(0.86,0.62,0.72), Color(0.95,0.86,0.56), Color(0.78,0.86,0.92)][rng.randi_range(0,2)])
+    flower_mm.instance_count = flower_transforms.size()
+    for i in range(flower_transforms.size()):
+        flower_mm.set_instance_transform(i, flower_transforms[i])
+        flower_mm.set_instance_color(i, flower_colors[i])
+    var flower_batch := MultiMeshInstance3D.new()
+    flower_batch.multimesh = flower_mm
+    flower_batch.material_override = flower_mat
+    flower_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    chunk.add_child(flower_batch)
+
+    # Rock collision remains separate, but visual clutter is kept low.
+    for i in range(7):
         var rx := rng.randf_range(5.0, CHUNK_SIZE - 5.0)
         var rz := rng.randf_range(5.0, CHUNK_SIZE - 5.0)
         var rwx := chunk.position.x + rx
@@ -516,7 +596,7 @@ func _make_grass_and_rocks(chunk: Node3D, key: Vector2i) -> void:
         rock.mesh = rock_mesh
         rock.scale = Vector3(rng.randf_range(0.8, 1.5), 0.7, rng.randf_range(0.8, 1.4))
         var rock_mat := StandardMaterial3D.new()
-        rock_mat.albedo_color = Color(0.22, 0.23, 0.21)
+        rock_mat.albedo_color = Color(0.19, 0.22, 0.18)
         rock_mat.roughness = 0.95
         rock.material_override = rock_mat
         rock_body.add_child(rock)
